@@ -26,7 +26,7 @@
 7. :white_check_mark: 11.11, Wednesday, 7:15 pm, 107
 8. :white_check_mark: **13.11, Friday, 5:15 pm, 217**
 9. :white_check_mark: 18.11, Wednesday, 7:15 pm, 107
-10. 02.12, Wednesday, 7:15 pm, **online in Moodle**
+10. :white_check_mark: 02.12, Wednesday, 7:15 pm, **online in Moodle**
 11. 09.12, Wednesday, 7:15 pm, **online in Moodle**
 12. **12.12, Saturday, 10:15 am, *online in Moodle***
 13. 16.12, Wednesday, 7:15 pm, **online in Moodle**
