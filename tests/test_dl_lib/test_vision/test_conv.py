@@ -1,6 +1,7 @@
 # import torch
 #
 # from dl_lib.vision.conv import Conv1d, Conv2d
+# from dl_lib.vision.conv import DepthwiseSeparableConv2d
 #
 #
 # class TestConv1dInit(unittest.TestCase):
@@ -369,3 +370,133 @@
 #         # Assert
 #         self.assertIs(actual[0], conv.weight)
 #         self.assertIs(actual[1], conv.bias)
+
+
+# class TestDepthwiseSeparableConv2dInit(unittest.TestCase):
+#     def test_when_constructed_then_depthwise_stage_uses_one_filter_group_per_input_channel(
+#         self,
+#     ):
+#         # Arrange
+#         in_channels, out_channels = 8, 16
+
+#         # Act
+#         block = DepthwiseSeparableConv2d(in_channels, out_channels, kernel_size=3)
+
+#         # Assert
+#         self.assertEqual(block.depthwise.groups, in_channels)
+#         self.assertEqual(block.depthwise.out_channels, in_channels)
+
+#     def test_when_constructed_then_pointwise_stage_is_a_1x1_convolution_to_out_channels(
+#         self,
+#     ):
+#         # Arrange
+#         in_channels, out_channels = 8, 16
+
+#         # Act
+#         block = DepthwiseSeparableConv2d(in_channels, out_channels, kernel_size=3)
+
+#         # Assert
+#         self.assertEqual(block.pointwise.kernel_size, (1, 1))
+#         self.assertEqual(block.pointwise.out_channels, out_channels)
+
+#     def test_when_bias_is_false_then_neither_stage_has_a_bias_term(self):
+#         # Arrange
+#         in_channels, out_channels = 8, 16
+
+#         # Act
+#         block = DepthwiseSeparableConv2d(
+#             in_channels, out_channels, kernel_size=3, bias=False
+#         )
+
+#         # Assert
+#         self.assertIsNone(block.depthwise.bias)
+#         self.assertIsNone(block.pointwise.bias)
+
+
+# class TestDepthwiseSeparableConv2dForward(unittest.TestCase):
+#     def test_when_called_then_output_has_out_channels_and_input_spatial_size(self):
+#         # Arrange
+#         in_channels, out_channels = 4, 10
+#         block = DepthwiseSeparableConv2d(
+#             in_channels, out_channels, kernel_size=3, padding=1
+#         )
+#         x = torch.randn(2, in_channels, 16, 16)
+
+#         # Act
+#         output = block(x)
+
+#         # Assert
+#         self.assertEqual(tuple(output.shape), (2, out_channels, 16, 16))
+
+#     def test_when_stride_is_2_then_output_spatial_size_is_halved(self):
+#         # Arrange
+#         in_channels, out_channels = 4, 10
+#         block = DepthwiseSeparableConv2d(
+#             in_channels, out_channels, kernel_size=3, padding=1, stride=2
+#         )
+#         x = torch.randn(2, in_channels, 16, 16)
+
+#         # Act
+#         output = block(x)
+
+#         # Assert
+#         self.assertEqual(tuple(output.shape), (2, out_channels, 8, 8))
+
+
+# class TestDepthwiseSeparableConv2dParameterCount(unittest.TestCase):
+#     def test_when_compared_to_a_standard_convolution_then_it_costs_fewer_parameters(
+#         self,
+#     ):
+#         # Arrange
+#         in_channels, out_channels, kernel_size = 32, 64, 3
+#         standard_conv = torch.nn.Conv2d(
+#             in_channels, out_channels, kernel_size=kernel_size
+#         )
+#         standard_param_count = sum(p.numel() for p in standard_conv.parameters())
+#         block = DepthwiseSeparableConv2d(
+#             in_channels, out_channels, kernel_size=kernel_size
+#         )
+
+#         # Act
+#         block_param_count = sum(p.numel() for p in block.parameters())
+
+#         # Assert
+#         self.assertLess(block_param_count, standard_param_count)
+
+#     def test_when_counted_then_matches_the_derived_depthwise_plus_pointwise_arithmetic(
+#         self,
+#     ):
+#         # Arrange
+#         in_channels, out_channels, kernel_size = 8, 16, 3
+#         block = DepthwiseSeparableConv2d(
+#             in_channels, out_channels, kernel_size=kernel_size
+#         )
+#         depthwise_weight_count = in_channels * kernel_size**2
+#         depthwise_bias_count = in_channels
+#         pointwise_weight_count = in_channels * out_channels
+#         pointwise_bias_count = out_channels
+#         expected = (
+#             depthwise_weight_count
+#             + depthwise_bias_count
+#             + pointwise_weight_count
+#             + pointwise_bias_count
+#         )
+
+#         # Act
+#         actual = sum(p.numel() for p in block.parameters())
+
+#         # Assert
+#         self.assertEqual(actual, expected)
+
+
+# class TestDepthwiseSeparableConv2dParameters(unittest.TestCase):
+#     def test_when_called_then_returns_both_stages_parameters(self):
+#         # Arrange
+#         block = DepthwiseSeparableConv2d(in_channels=4, out_channels=8, kernel_size=3)
+#         expected = [*block.depthwise.parameters(), *block.pointwise.parameters()]
+
+#         # Act
+#         actual = list(block.parameters())
+
+#         # Assert
+#         self.assertEqual(actual, expected)

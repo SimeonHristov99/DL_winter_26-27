@@ -1,4 +1,5 @@
 # import unittest
+# import math
 #
 # import numpy as np
 #
@@ -155,3 +156,174 @@
 #
 #         # Assert
 #         self.assertEqual(actual, expected)
+
+
+# class TestPixelAccuracy(unittest.TestCase):
+#     def test_when_predictions_match_exactly_then_accuracy_is_1(self):
+#         # Arrange
+#         y_true = torch.tensor([[0, 0, 1], [1, 1, 0]])
+#         y_pred = torch.tensor([[0, 0, 1], [1, 1, 0]])
+
+#         # Act
+#         actual = functional.pixel_accuracy(y_true, y_pred)
+
+#         # Assert
+#         self.assertAlmostEqual(actual, 1.0)
+
+#     def test_when_background_dominates_and_predictor_always_predicts_background_then_accuracy_is_still_high(
+#         self,
+#     ):
+#         # Arrange
+#         y_true = torch.zeros(10, 10, dtype=torch.long)
+#         y_true[0, :2] = 1
+#         y_pred = torch.zeros(10, 10, dtype=torch.long)
+
+#         # Act
+#         actual = functional.pixel_accuracy(y_true, y_pred)
+
+#         # Assert
+#         self.assertAlmostEqual(actual, 98 / 100)
+
+
+# class TestIou(unittest.TestCase):
+#     def test_when_predictions_match_exactly_then_iou_is_1(self):
+#         # Arrange
+#         y_true = torch.tensor([[0, 1], [1, 0]])
+#         y_pred = torch.tensor([[0, 1], [1, 0]])
+
+#         # Act
+#         actual = functional.iou(y_true, y_pred, class_index=1)
+
+#         # Assert
+#         self.assertAlmostEqual(actual, 1.0)
+
+#     def test_when_class_never_predicted_then_iou_is_0(self):
+#         # Arrange
+#         y_true = torch.tensor([[0, 1], [1, 0]])
+#         y_pred = torch.zeros(2, 2, dtype=torch.long)
+
+#         # Act
+#         actual = functional.iou(y_true, y_pred, class_index=1)
+
+#         # Assert
+#         self.assertAlmostEqual(actual, 0.0)
+
+#     def test_when_class_absent_from_both_tensors_then_iou_is_nan(self):
+#         # Arrange
+#         y_true = torch.zeros(2, 2, dtype=torch.long)
+#         y_pred = torch.zeros(2, 2, dtype=torch.long)
+
+#         # Act
+#         actual = functional.iou(y_true, y_pred, class_index=1)
+
+#         # Assert
+#         self.assertTrue(math.isnan(actual))
+
+
+# class TestMeanIou(unittest.TestCase):
+#     def test_when_predictions_match_exactly_then_mean_iou_is_1(self):
+#         # Arrange
+#         y_true = torch.tensor([[0, 1], [1, 0]])
+#         y_pred = torch.tensor([[0, 1], [1, 0]])
+
+#         # Act
+#         actual = functional.mean_iou(y_true, y_pred, num_classes=2)
+
+#         # Assert
+#         self.assertAlmostEqual(actual, 1.0)
+
+#     def test_when_background_dominates_and_predictor_always_predicts_background_then_mean_iou_is_lower_than_pixel_accuracy(
+#         self,
+#     ):
+#         # Arrange
+#         y_true = torch.zeros(10, 10, dtype=torch.long)
+#         y_true[0, :2] = 1
+#         y_pred = torch.zeros(10, 10, dtype=torch.long)
+
+#         # Act
+#         accuracy = functional.pixel_accuracy(y_true, y_pred)
+#         mean_iou = functional.mean_iou(y_true, y_pred, num_classes=2)
+
+#         # Assert
+#         self.assertLess(mean_iou, accuracy)
+
+#     def test_when_num_classes_is_0_then_mean_iou_is_nan(self):
+#         # Arrange
+#         y_true = torch.zeros(2, 2, dtype=torch.long)
+#         y_pred = torch.zeros(2, 2, dtype=torch.long)
+
+#         # Act
+#         actual = functional.mean_iou(y_true, y_pred, num_classes=0)
+
+#         # Assert
+#         self.assertTrue(math.isnan(actual))
+
+
+# class TestPanopticQuality(unittest.TestCase):
+#     def test_when_predictions_match_exactly_then_pq_sq_rq_are_all_1(self):
+#         # Arrange
+#         class_a_mask = torch.zeros(4, 4, dtype=torch.bool)
+#         class_a_mask[0:2, 0:2] = True
+#         class_b_mask = torch.zeros(4, 4, dtype=torch.bool)
+#         class_b_mask[2:4, 2:4] = True
+#         gt_segments = [
+#             {"class": 0, "mask": class_a_mask},
+#             {"class": 1, "mask": class_b_mask},
+#         ]
+#         pred_segments = [
+#             {"class": 0, "mask": class_a_mask},
+#             {"class": 1, "mask": class_b_mask},
+#         ]
+
+#         # Act
+#         actual = functional.panoptic_quality(gt_segments, pred_segments)
+
+#         # Assert
+#         self.assertAlmostEqual(actual["pq"], 1.0)
+#         self.assertAlmostEqual(actual["sq"], 1.0)
+#         self.assertAlmostEqual(actual["rq"], 1.0)
+
+#     def test_when_one_class_has_no_matching_prediction_then_pq_averages_per_class_not_pooled(
+#         self,
+#     ):
+#         # Arrange
+#         class_a_mask = torch.zeros(4, 4, dtype=torch.bool)
+#         class_a_mask[0:2, 0:2] = True
+#         class_b_mask = torch.zeros(4, 4, dtype=torch.bool)
+#         class_b_mask[2:4, 2:4] = True
+#         gt_segments = [
+#             {"class": 0, "mask": class_a_mask},
+#             {"class": 1, "mask": class_b_mask},
+#         ]
+#         pred_segments = [{"class": 0, "mask": class_a_mask}]
+
+#         # Act
+#         actual = functional.panoptic_quality(gt_segments, pred_segments)
+
+#         # Assert
+#         self.assertAlmostEqual(actual["pq"], 0.5)
+#         self.assertEqual(actual["per_class"][0]["pq"], 1.0)
+#         self.assertEqual(actual["per_class"][1]["pq"], 0.0)
+
+#     def test_when_matched_segment_partially_overlaps_then_sq_equals_its_iou(self):
+#         # Arrange
+#         gt_mask = torch.zeros(4, 4, dtype=torch.bool)
+#         gt_mask[0, 0] = True
+#         gt_mask[0, 1] = True
+#         gt_mask[1, 0] = True
+#         gt_mask[1, 1] = True
+#         pred_mask = torch.zeros(4, 4, dtype=torch.bool)
+#         pred_mask[0, 0] = True
+#         pred_mask[0, 1] = True
+#         pred_mask[1, 0] = True
+#         pred_mask[1, 2] = True
+#         gt_segments = [{"class": 0, "mask": gt_mask}]
+#         pred_segments = [{"class": 0, "mask": pred_mask}]
+
+#         # Act
+#         actual = functional.panoptic_quality(gt_segments, pred_segments)
+
+#         # Assert
+#         self.assertAlmostEqual(actual["sq"], 0.6)
+#         self.assertAlmostEqual(actual["rq"], 1.0)
+#         self.assertAlmostEqual(actual["pq"], 0.6)
