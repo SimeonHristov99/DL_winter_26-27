@@ -169,6 +169,33 @@
       - [Task 11](#task-11-6)
       - [Task 12](#task-12-6)
       - [Task 13](#task-13-6)
+  - [Week 10 - Image Segmentation](#week-10---image-segmentation)
+    - [Semantic Segmentation](#semantic-segmentation)
+        - [Task 01](#task-01-9)
+    - [Metrics for Segmentation Models](#metrics-for-segmentation-models)
+        - [Task 02](#task-02-9)
+    - [Fully Convolutional Networks](#fully-convolutional-networks)
+      - [Task 03](#task-03-9)
+    - [The U-Net](#the-u-net)
+      - [Task 04](#task-04-9)
+    - [Upsampling techniques](#upsampling-techniques)
+      - [Simplest form - Nearest Neighbor](#simplest-form---nearest-neighbor)
+      - [Bilinear interpolation](#bilinear-interpolation)
+      - [Max Unpooling](#max-unpooling)
+      - [Transposed Convolutions / Inverse Convolutions / Deconvolutions](#transposed-convolutions--inverse-convolutions--deconvolutions)
+      - [Pixel shuffle](#pixel-shuffle)
+        - [Task 05](#task-05-9)
+    - [Skip connections: U-Net's contribution](#skip-connections-u-nets-contribution)
+        - [Task 06](#task-06-9)
+        - [Task 07](#task-07-9)
+    - [Loss functions for segmentation: boundary-weighted cross-entropy](#loss-functions-for-segmentation-boundary-weighted-cross-entropy)
+        - [Task 08](#task-08-9)
+    - [Normalization layers: what each one reduces over](#normalization-layers-what-each-one-reduces-over)
+        - [Task 09](#task-09-9)
+    - [Efficient convolutions: depthwise separable](#efficient-convolutions-depthwise-separable)
+      - [Task 10](#task-10-8)
+    - [MobileNet-style efficiency applied to U-Net](#mobilenet-style-efficiency-applied-to-u-net)
+      - [Task 11](#task-11-7)
 
 ## Week 01 - Introduction to NumPy, Matplotlib and PyTorch
 
@@ -10217,3 +10244,853 @@ Try to improve the F1 score from the previous task.
 **Acceptance criteria:**
 
 - A model report file describing a better model is created.
+
+## Week 10 - Image Segmentation
+
+<details>
+<summary>What is image segmentation?</summary>
+
+- Partitioning an image into multiple segments on the pixel level.
+- Each pixel in an image is assigned to a particular segment.
+
+</details>
+
+<details>
+<summary>Give three examples of image segmentation algorithms we've seen so far?</summary>
+
+Image binarization (either manual or via a filter (for example, Otsu)):
+
+![w10_pure_segmenation.png](assets/w10_pure_segmenation.png "w10_pure_segmenation.png")
+
+Superpixel segmentation (using KMeans):
+
+![w10_superpixel.png](assets/w10_superpixel.png "w10_superpixel.png")
+
+</details>
+
+<details>
+<summary>What is semantic segmentation?</summary>
+
+- Each pixel is classified into a **predefined** class / category.
+- All pixels belonging to the same class are treated equally.
+- Answers `"What class is this pixel?"`.
+
+</details>
+
+<details>
+<summary>What is the main difference between image segmentation and semantic segmentation?</summary>
+
+- Image segmentation divides into regions it finds as statistically relative.
+- Semantic segmentation divides into regions the user decides are important.
+
+</details>
+
+<details>
+<summary>Having said this what do you think are the most popular use cases for semantic segmentation?</summary>
+
+In general, all use cases in which there is a need for **scene understanding**:
+
+- Autonomous navigation. <- most popular
+- Assisting the partially sighted.
+- Medical diagnosis.
+- Image editing.
+
+![w10_sem_seg.png](assets/w10_sem_seg.png "w10_sem_seg.png")
+
+</details>
+
+<details>
+<summary>What would semantic segmentation produce for the above image?</summary>
+
+![w10_sem_seg_result.png](assets/w10_sem_seg_result.png "w10_sem_seg_result.png")
+
+</details>
+
+<details>
+<summary>Do you know any other popular datasets for semantic segmentation?</summary>
+
+- [The Oxford-IIIT Pet Dataset](https://www.robots.ox.ac.uk/~vgg/data/pets/)
+- Microsoft's [COCO: Common Objects in Context](https://arxiv.org/abs/1405.0312) dataset ([homepage](https://cocodataset.org/#home)).
+- The [Cityscapes](https://www.cityscapes-dataset.com/) Dataset.
+
+</details>
+
+<details>
+<summary>Would would our training set look like when we do semantic segmentation?</summary>
+
+If we refer to a training example as having an input and a target output then:
+
+- the input would be an image (2D or 3D);
+- the output would actually also be a image. Because it's the segmentation output we'll refer the target output as a `mask`.
+
+So then for our total training set, we'd have:
+
+- A set of all images (2D or 3D).
+- A set of the masks for each image.
+
+</details>
+
+<details>
+<summary>What values would the mask hold?</summary>
+
+- It's a 2D matrix with the same size of the image it's annotating.
+- Each value in the mask is the class/category of each pixel in the image.
+
+</details>
+
+<details>
+<summary>What other types of segmentation tasks are there?</summary>
+
+- Instance segmentation.
+- Panoptic segmentation.
+
+</details>
+
+<details>
+<summary>What is instance segmentation?</summary>
+
+- Distinguishes between different instances of the same class.
+- It is used for countable objects ("things": pets, cars, people)
+  - For everything that is uncountable, we classify it as `background` (usually class `0`).
+- Answers `"Which specific object does this pixel belong to?"`.
+
+![w10_sem_seg.png](assets/w10_sem_seg.png "w10_sem_seg.png")
+
+<details>
+<summary>What would instance segmentation produce for the above image?</summary>
+
+![w10_inst_seg_result.png](assets/w10_inst_seg_result.png "w10_inst_seg_result.png")
+
+</details>
+
+</details>
+
+<details>
+<summary>What is panoptic segmentation?</summary>
+
+Labels every pixel in the image by combining instance segmentation for countable objects (`"things"`) with semantic segmentation for uncountable background regions (`"stuff": grass, sky, road`).
+
+![w10_sem_seg.png](assets/w10_sem_seg.png "w10_sem_seg.png")
+
+<details>
+<summary>What would panoptic segmentation produce for the above image?</summary>
+
+![w10_pan_seg_result.png](assets/w10_pan_seg_result.png "w10_pan_seg_result.png")
+
+</details>
+
+</details>
+
+### Semantic Segmentation
+
+##### Task 01
+
+**Description:**
+
+Given a real Oxford-IIIT Pet image and its real trimap (`pet` / `background` / `ambiguous-border`), build the overlay that blends the mask's per-class colors on top of the image, and report the per-class pixel counts for four images.
+
+**Acceptance criteria:**
+
+- `load_oxford_pet_segmentation(split, num_images)` returns real Oxford-IIIT Pet images and their real trimaps.
+- `make_overlay` blends a per-pixel class color onto an image tensor at a fixed alpha and returns a tensor shaped like the input image.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_functional.py`.
+
+**Example output:**
+
+```bash
+# NUM_IMAGES = 4
+python run.py -w 10 -t 1
+```
+
+```text
+pet         pet   background   border    total
+0          7151         6428     2805    16384
+1          5213         7270     3901    16384
+2          6470         8382     1532    16384
+3          4143         9748     2493    16384
+```
+
+![Task 01 image / trimap / overlay](assets/w10_task01_image_trimap_overlay.png)
+
+### Metrics for Segmentation Models
+
+<details>
+<summary>If a model gets 95% of pixels right, is it good?</summary>
+
+Not necessarily - it depends entirely on what the other 5% is.
+
+A predictor that never finds the pet at all can still score high on pixel accuracy, because **background is almost always the majority class by pixel count**.
+
+Using accuracy on a very unbalanced set is not a good idea.
+
+</details>
+
+<details>
+<summary>Then what should we use?</summary>
+
+Two of the most popular metrics (depending on the number of classes) are:
+
+- Intersection-over-Union computed *per class*: intersection of predicted and true pixels of that class, divided by their union;
+- Mean IoU: averages IoU scores.
+
+A predictor that ignores the class `pet` entirely cannot hide behind the class `background`.
+
+</details>
+
+##### Task 02
+
+**Description:**
+
+Given a predictor that always predicts "background" everywhere, compute its pixel accuracy, its per-class IoU, and its mean IoU.
+
+Show that the first number lies about how good this predictor is while the other two do not.
+
+**Acceptance criteria:**
+
+- `pixel_accuracy(target, prediction)` returns the fraction of pixels predicted correctly.
+- `iou(target, prediction, class_index)` returns that class's intersection-over-union, or `nan` when the class is absent from both target and prediction.
+- `mean_iou(target, prediction, num_classes)` averages per-class IoU over all classes.
+
+**Test cases:** See `tests/test_dl_lib/test_metrics/test_functional.py`.
+
+**Example output:**
+
+```bash
+# IMAGE_SIZE = 32, NUM_IMAGES = 8, NUM_CLASSES = 3
+python run.py -w 10 -t 2
+```
+
+```text
+Always predicting 'background':
+
+class             IoU
+background     0.8389
+pet            0.0000
+border         0.0000
+
+pixel accuracy: 0.8389
+mean IoU:       0.2796
+```
+
+### Fully Convolutional Networks
+
+Let's open up the U-Net paper and analyze it!
+
+U-Net: Convolutional Networks for Biomedical Image Segmentation: <https://arxiv.org/abs/1505.04597>.
+
+<details>
+<summary>Which figure shows the architecture of U-Net?</summary>
+
+Figure 1:
+
+![w10_unet_arch.png](assets/w10_unet_arch.png "w10_unet_arch.png")
+
+</details>
+
+<details>
+<summary>Would anyone like to volunteer to walk us through it?</summary>
+
+- Encoder:
+  - Convolutional and pooling layers.
+  - Downsampling: reduces spatial dimensions (height, width) while increasing depth.
+
+- Decoder:
+  - Symmetric to the encoder.
+  - Upsamples feature maps with transposed convolutions.
+
+- Skip connections:
+  - Links / **Concatenations** from the encoder to the decoder.
+  - Preserve details lost in downsampling.
+
+The full process is therefore the following:
+
+1. Pass input through encoder's convolutional blocks and pooling layers.
+2. Decoder and skip connections:
+   1. Pass encoded input through transposed convolution.
+   2. Concatenate with corresponding encoder output.
+   3. Pass through convolutional block.
+   4. Repeat.
+3. Return output of last decoder step.
+
+</details>
+
+<details>
+<summary>How many fully connected layer does it have?</summary>
+
+This is the first network we see that does image (pixel) classification with $0$ Linear layers!
+
+</details>
+
+#### Task 03
+
+**Description:**
+
+Let's build `FcnSegmenter`, a small fully convolutional segmenter. It provides:
+
+- `construction`: takes `in_channels, num_classes, hidden_channels, num_layers` and builds `num_layers` stacked 3x3 convolutions followed by a 1x1 classifier head, all at the input's own spatial resolution.
+- its `forward` pass: produces one class score per pixel, at the same height and width as the input image.
+- `receptive_field`: returns the exact pixel extent a single output pixel depends on, given its stacked 3x3 kernels.
+
+Four more functions live in the same module, alongside the class rather than inside it:
+
+- `compute_class_weights(masks)` returns an inverse-pixel-count weight per class label present in `masks`, so a model cannot win by only ever predicting the majority class.
+- `train_segmenter(model, images, masks, num_epochs)` trains any segmenter with a per-pixel cross-entropy loss, weighted by `compute_class_weights` by default, and returns the per-epoch loss history.
+- `evaluate_segmenter(model, images, masks, num_classes)` returns a report dict with `pixel_accuracy` and `mean_iou`.
+- `show_predictions(images, masks, predictions, max_examples)` renders image / ground-truth mask / predicted mask side by side.
+
+Here's the architecture we'll use:
+
+| Layer | Output shape |
+| --- | ---: |
+| Input image | 3 x 128 x 128 |
+| Convolution 1: 3 x 3 | C x 128 x 128 |
+| Convolution 2: 3 x 3 | C x 128 x 128 |
+| Convolution 3: 3 x 3 | C x 128 x 128 |
+| Classifier: 1 x 1 | 3 x 128 x 128 |
+| Argmax over classes | 128 x 128 |
+
+`C` is the configurable number of hidden channels. Argmax turns those scores into one class label per pixel.
+
+Create a script that trains `FcnSegmenter` until it overfits 4 real Oxford-IIIT Pet train images, evaluates it on a real 32-image Oxford-IIIT Pet val holdout, and shows a qualitative prediction figure.
+
+**Acceptance criteria:**
+
+- The class `FcnSegmenter` is defined.
+- `FcnSegmenter` is trained and evaluated.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_segmentation.py`.
+
+**Example output:**
+
+```bash
+# NUM_TRAIN_IMAGES = 4, NUM_VAL_IMAGES = 32, NUM_EPOCHS = 1000
+python run.py -w 10 -t 3
+```
+
+```text
+final training loss: 0.2291
+
+split        mean IoU
+train (n=4)    0.8028
+val (n=32)     0.4244
+```
+
+![Task 03 predictions](assets/w10_task03_predictions.png)
+
+This is the deliberately weak baseline: with a receptive field this small and no pooling to gather wider context, the model memorizes the 4 training images almost perfectly but its held-out mean IoU is whatever a per-pixel classifier with no spatial context can reach.
+
+### The U-Net
+
+#### Task 04
+
+**Description:**
+
+Let's build `UNet`, an encoder-decoder segmenter: an encoder that halves spatial size while doubling channels down to a bottleneck, then a decoder that reverses that back up to the input's own resolution. It provides:
+
+- `construction`: takes `in_channels, num_classes, base_channels, use_skips` and builds that encoder/bottleneck/decoder stack; `use_skips` controls whether each decoder stage also receives the encoder's own feature map at matching resolution, concatenated before its next convolution.
+- its `forward` pass: produces one class score per pixel, at the same height and width as the input image.
+- `parameters`, `train`, `eval`, `to`: the same module-wide operations `FcnSegmenter` already provides - return every learnable tensor, switch every sub-layer in/out of training mode, and move every sub-layer to a device.
+
+Compare `FcnSegmenter` against a `UNet` with `use_skips=False` on the Oxford-IIIT Pet dataset, and report ms/epoch and mean IoU for both.
+
+**Acceptance criteria:**
+
+- The class `UNet` is defined.
+- A comparison is made between `UNet` without skip connections and `FcnSegmenter`.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_unet.py`.
+
+**Example output:**
+
+```bash
+# NUM_TRAIN_IMAGES = 16, NUM_EPOCHS = 100
+python run.py -w 10 -t 4
+```
+
+```text
+model                ms/epoch   mean IoU
+FcnSegmenter           15.734     0.5129
+U-Net, no skips        47.502     0.3506
+```
+
+> [!WARNING]
+> The results for the U-Net are not good because it was only ran for 100 epochs on 16 images. Take your time to properly train the two models (more images, more epochs).
+
+![Task 04 FcnSegmenter predictions](assets/w10_task04_fcn_segmenter_predictions.png)
+
+![Task 04 U-Net no-skips predictions](assets/w10_task04_unet_no_skips_predictions.png)
+
+<details>
+<summary>What is the biggest downside of having only the stacked convolutions of FcnSegmenter?</summary>
+
+It has no pooling at all, so its receptive field is just its stacked kernels.
+
+</details>
+
+<details>
+<summary>How is the space of numbers in the bottleneck called?</summary>
+
+The latest space.
+
+</details>
+
+### Upsampling techniques
+
+<details>
+<summary>What is their goal?</summary>
+
+- Used between convolutional blocks as an opposite to pooling.
+- **Increase height and width while reducing depth.**
+
+</details>
+
+Let's say that we have this feature map:
+
+![w10_bilin_inter.png](assets/w10_bilin_inter.png "w10_bilin_inter.png")
+
+We want to upsample it into a `4x4` feature map.
+
+#### Simplest form - Nearest Neighbor
+
+<details>
+<summary>What do you think would be the final result from NN interpolation?</summary>
+
+![w10_nn_inter_result.png](assets/w10_nn_inter_result.png "w10_nn_inter_result.png")
+
+</details>
+
+#### Bilinear interpolation
+
+<details>
+<summary>How does bilinear interpolation work visually (from a birds eye view)?</summary>
+
+1. We place the values in the corners of the new map.
+2. We create a plane out of those coordinates and look up the values for the missing coordinates.
+
+![w10_bilinear_interpolation.gif](assets/w10_bilinear_interpolation.gif "w10_bilinear_interpolation.gif")
+
+![w10_bilinear_interpolation_result.png](assets/w10_bilinear_interpolation_result.png "w10_bilinear_interpolation_result.png")
+
+Formulas available [in Wikipedia](https://en.wikipedia.org/wiki/Bilinear_interpolation#Repeated_linear_interpolation).
+
+</details>
+
+#### Max Unpooling
+
+<details>
+<summary>Do you know how max unpooling works?</summary>
+
+1. We save the coordinates of the maximum values when we do max pooling.
+2. We place the input values on these locations.
+3. We place `0`s everywhere else.
+
+![w10_max_unpool_res.png](assets/w10_max_unpool_res.png "w10_max_unpool_res.png")
+
+</details>
+
+#### Transposed Convolutions / Inverse Convolutions / Deconvolutions
+
+Runs convolution in reverse: each input pixel writes a weighted copy of its own learnable kernel into a patch of the (larger) output, and overlapping patches from neighboring input pixels are summed.
+
+Regular convolutions:
+
+<table style="width:100%; table-layout:fixed;">
+  <tr>
+    <td><img width="150px" src="assets/w10_no_padding_no_strides.gif"></td>
+    <td><img width="150px" src="assets/w10_arbitrary_padding_no_strides.gif"></td>
+    <td><img width="150px" src="assets/w10_no_padding_strides.gif"></td>
+  </tr>
+  <tr>
+    <td>No padding, no strides</td>
+    <td>Arbitrary padding, no strides</td>
+    <td>No padding, strides</td>
+  </tr>
+</table>
+
+Transposed convolutions:
+
+<table style="width:100%; table-layout:fixed;">
+  <tr>
+    <td><img width="150px" src="assets/w10_no_padding_no_strides_transposed.gif"></td>
+    <td><img width="150px" src="assets/w10_arbitrary_padding_no_strides_transposed.gif"></td>
+    <td><img width="150px" src="assets/w10_no_padding_strides_transposed.gif"></td>
+  </tr>
+  <tr>
+    <td>No padding, no strides, transposed</td>
+    <td>Arbitrary padding, no strides, transposed</td>
+    <td>No padding, strides, transposed</td>
+  </tr>
+</table>
+
+This padding logic is a bit confusion, no? Let's explain it in more detail.
+
+<details>
+<summary>What did padding mean in the context of regular convolutions?</summary>
+
+Adding zeros around the input image before applying the kernel.
+
+</details>
+
+<details>
+<summary>What does padding mean in the context of transposed convolutions given that they are the opposite of regular convolutions?</summary>
+
+Cropping the output edges after the operation has ended.
+
+</details>
+
+<details>
+<summary>So how should we interpret the dashed squares / empty cells?</summary>
+
+Note that they are not padding but rather indicate the output locations that haven't received kernel contributions.
+
+Instead of *sliding a kernel across the input* we should think of transposed convolutions as *each input pixel writes a weighted kernel patch into the output grid*.
+
+In pseudocode we'd have this:
+
+```text
+output = zeros(big_output_grid)
+for each input pixel x[i,j]:
+    output[i:i+k, j:j+k] += x[i,j] * kernel
+```
+
+So if the input is:
+
+```text
+a  b
+c  d
+```
+
+and we have a kernel of size `3x3`:
+
+```text
+k1 k2 k3
+k4 k5 k6
+k7 k8 k9
+```
+
+Then each input pixel produces a `3x3` patch in the output:
+
+- for pixel `a` we'd have:
+
+```text
+a*k1 a*k2 a*k3
+a*k4 a*k5 a*k6
+a*k7 a*k8 a*k9
+```
+
+This gets placed into the output grid. Then `b` places another patch shifted right, etc. Where patches overlap, values are summed.
+
+If we had padding `1`:
+
+```text
+Input:             Kernel:
+
+a  b                k1 k2 k3
+c  d                k4 k5 k6
+                    k7 k8 k9
+```
+
+With stride 1 and padding 1, the 3×3 patches overlap, and one row and column are cropped from each edge. The resulting 2×2 output is:
+
+```text
+a*k5 + b*k4 + c*k2 + d*k1    a*k6 + b*k5 + c*k3 + d*k2
+a*k8 + b*k7 + c*k5 + d*k4    a*k9 + b*k8 + c*k6 + d*k5
+```
+
+</details>
+
+#### Pixel shuffle
+
+Pixel shuffle keeps the number of values fixed and only rearranges them: a `(C*r^2, H, W)` tensor is reshaped into `(C, H*r, W*r)` by moving the extra `r^2` channel-worth of values into spatial positions.
+
+![w10_pixel_shuffle.gif](assets/w10_pixel_shuffle.gif "w10_pixel_shuffle.gif")
+
+##### Task 05
+
+**Description:**
+
+Implement the same decoder stage four different ways.
+
+Define in `dl_lib.vision.functional`:
+
+- `upsample_nearest_conv`: doubles a `(N, C, H, W)` input's spatial size via parameter-free nearest-neighbor interpolation, then applies a regular (non-transposed) convolution over the result - the convolution is where this stage's learnable weights live, since the interpolation itself has none. Takes `weight` of shape `(out_channels, in_channels, kernel_size, kernel_size)` and an optional `bias`; padding is fixed at half the kernel size so the convolution does not shrink the already-upsampled map.
+- `upsample_bilinear_conv`: the same construction as `upsample_nearest_conv`, but doubling the input's spatial size via bilinear interpolation (a weighted blend of the four nearest input pixels) instead of nearest-neighbor repetition, before the same kind of regular convolution with the same `weight`/`bias`/padding contract.
+- `compute_transposed_conv2d`: doubles a `(N, C, H, W)` input's spatial size via a learned transposed convolution.
+- `pixel_shuffle_upsample`: doubles a `(N, C, H, W)` input's spatial size by expanding channels then rearranging them into extra spatial positions (pixel shuffle).
+
+Compare these four against a fifth variant, `torch.nn.MaxUnpool2d` - driven by indices captured from an earlier `MaxPool2d(..., return_indices=True)` call, it reconstructs the pooled input's own resolution rather than doubling it, so it is demonstrated here but not implemented as one of the four functions above. Create a script that reports each variant's output shape, parameter count, and measured latency.
+
+**Acceptance criteria:**
+
+- Different upsampling techniques are compared.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_functional.py`.
+
+**Example output:**
+
+```bash
+# the transposed convolution uses kernel_size=2, stride=2, so kernel_size is divisible by stride and every output pixel is covered by exactly one input pixel's kernel
+python run.py -w 10 -t 5
+```
+
+```text
+input: (1, 8, 16, 16)
+variant                output shape   parameters   latency (ms)
+nearest+conv         (1, 8, 32, 32)          576          0.035
+bilinear+conv        (1, 8, 32, 32)          576          0.033
+transposed conv      (1, 8, 32, 32)          256          2.294
+pixel shuffle        (1, 8, 32, 32)        2,304          0.033
+max unpooling        (1, 8, 16, 16)            0          0.016
+```
+
+### Skip connections: U-Net's contribution
+
+##### Task 06
+
+**Description:**
+
+Compare `UNet` across three skip-connection configurations - none, only the finest stage, and every stage - and report whether border-class IoU moves differently than mean IoU as a whole.
+
+**Acceptance criteria:**
+
+- The effect of skip connections is explored.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_unet.py`, classes `TestInit`, `TestForward` (skip-connection behavior), plus `tests/test_dl_lib/test_metrics/test_functional.py` class `TestIou` for the per-class border metric reused here.
+
+**Example output:**
+
+```bash
+# NUM_IMAGES = 16, NUM_EPOCHS = 150
+python run.py -w 10 -t 6
+```
+
+```text
+skips                                       mean IoU   border IoU
+no skips                                      0.1886       0.0097
+one skip (e1 <-> dec1, finest resolution)     0.1742       0.1510
+all skips                                     0.0468       0.1403
+```
+
+<details>
+<summary>What is the amount of padding in U-Net architecture?</summary>
+
+It's is actually 0 (we'll default to having `padding=1`).
+
+</details>
+
+<details>
+<summary>What does that cost?</summary>
+
+A convolution with no padding ("valid" convolution) shrinks its input by one pixel per side for every 3x3 kernel.
+
+This leads to having output which is smaller than its input. For example, the paper’s 572x572 input produces a 388x388 segmentation.
+
+</details>
+
+##### Task 07
+
+**Description:**
+
+`derive_parameter_count` computes `UNet`'s parameter count in closed form, by summing each stage's `conv3x3` and `conv_transpose2x2` weights and biases, returning an integer to check against the model's own measured parameter count.
+
+Create a script that configures `UNet(in_channels=1, num_classes=2, base_channels=64, padding=0, transposed_up=True)` - the paper's own channel width, padding, and transposed-convolution up-stage - on the paper's own 572x572 input, hooks every named stage, prints the resulting shape table end to end, and reports `derive_parameter_count`'s result alongside the measured parameter count and a commonly-cited secondary estimate of 31,030,000 (not a figure the paper itself states).
+
+**Acceptance criteria:**
+
+- The paper U-Net is reconstructed.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_unet.py`, class `TestForward` (`padding=0` shape behavior) and class `TestDeriveParameterCount`.
+
+**Example output:**
+
+```bash
+# INPUT_SIZE = 572, base_channels = 64, padding = 0
+python run.py -w 10 -t 7
+```
+
+```text
+stage                    output shape
+input                (1, 1, 572, 572)
+enc1                (1, 64, 568, 568)
+enc2               (1, 128, 280, 280)
+enc3               (1, 256, 136, 136)
+enc4                 (1, 512, 64, 64)
+bottleneck          (1, 1024, 28, 28)
+up4                  (1, 512, 56, 56)
+dec4                 (1, 512, 52, 52)
+up3                (1, 256, 104, 104)
+dec3               (1, 256, 100, 100)
+up2                (1, 128, 200, 200)
+dec2               (1, 128, 196, 196)
+up1                 (1, 64, 392, 392)
+dec1                (1, 64, 388, 388)
+final_conv           (1, 2, 388, 388)
+
+final output shape: (1, 2, 388, 388) (expected: (1, 2, 388, 388))
+
+                    parameters
+measured             31,030,658
+paper                31,030,000
+```
+
+The paper's text gives the architecture, not a parameter total, so this comparison is against a secondary estimate and a small gap is expected rather than a sign of a mismatched reconstruction.
+
+### Loss functions for segmentation: boundary-weighted cross-entropy
+
+<details>
+<summary>Why would a loss function need to know where an object's border is?</summary>
+
+Border pixels are always a small minority of any object's area - so a model can minimize the loss almost entirely by getting the interior right and treating the border as noise.
+
+</details>
+
+<details>
+<summary>How do the authors solve this?</summary>
+
+![w10_loss.png](assets/w10_loss.png "w10_loss.png")
+
+Here:
+
+- `cells` are the individual objects being segmented in microscopy images. Each `cell` has its own instance label, even when two cells touch.
+- a cell border is the boundary of one segmented cell.
+
+The weight map gives extra emphasis to pixels in the narrow background gap between two nearby cells. That encourages the model to keep touching cells separate instead of merging them into one object.
+
+</details>
+
+##### Task 08
+
+**Description:**
+
+Compare plain cross-entropy against a boundary-weighted cross-entropy adaptation of the paper's Equation 2 idea, on the Oxford-IIIT Pet trimap and the same `UNet(..., use_skips=True)`, and report whichever border-class IoU change this produces.
+
+Define in `dl_lib.vision.functional`:
+
+- `compute_boundary_weight_map(mask)`: returns a per-pixel weight tensor that is higher near class boundaries than in flat interior regions.
+- `weighted_cross_entropy_2d(logits, target, weight_map)`: applies that weight map to a per-pixel cross-entropy loss before reducing it to a scalar.
+- `compute_unet_paper_boundary_weight_map(instance_mask)`: the paper's own Equation 2 two-instance weight term.
+
+**Acceptance criteria:**
+
+- Loss weighing is implemented.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_functional.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 10 -t 8
+```
+
+```text
+loss                     final loss   border IoU
+plain cross-entropy          0.8189       0.0773
+boundary-weighted CE         0.8477       0.2820
+```
+
+### Normalization layers: what each one reduces over
+
+We showed normalization in the 1D space. Let's see how this is done in 2D and compare it with other methods:
+
+![w10_batchnorm2d.png](assets/w10_batchnorm2d.png "w10_batchnorm2d.png")
+
+- Batch norm 2d:
+  - for each channel:
+    - create a 1d vector of all H,W of all samples in the batch
+    - calculate mu and si and correct using the running mean and running sigma
+- Instance norm 2d:
+  - for each sample and channel:
+    - create a 1D vector of all `H x W` values
+    - calculate that vector’s mean and standard deviation
+    - normalize using those values; by default, it uses the current sample’s statistics at both training and evaluation
+- Layer norm:
+  - for each sample:
+    - create a 1D vector across the dimensions being normalized—commonly `C x H x W` for a 2D feature map
+    - calculate the vector’s mean and standard deviation
+    - normalize using those values; it does not use running statistics
+- Group norm:
+  - for each sample and channel group:
+    - create a 1D vector from all channels in the group and their `H x W` positions
+    - calculate the vector’s mean and standard deviation
+    - normalize using those values; it does not use running statistics
+
+##### Task 09
+
+**Description:**
+
+Implement two normalization layers and demonstrate numerically that the whole-`(C, H, W)` and per-pixel readings of "layer norm for images" disagree.
+
+Define in `dl_lib.nn.normalization`:
+
+- `GroupNorm2d`: reduces over `(H, W)` and a group of channels. It provides:
+  - construction from `num_groups` and `num_channels`, so `num_groups=1` reproduces one reading of LayerNorm2d and `num_groups=num_channels` reproduces InstanceNorm2d, plus an `affine` flag;
+  - a forward pass that normalizes each group and, when `affine` is enabled, applies a learnable per-channel gamma/beta;
+  - `parameters()`, returning that gamma/beta when `affine` is enabled and nothing when it is disabled.
+- `BatchNorm2d`: reduces over `(N, H, W)`, needing running statistics the other norms do not. It provides:
+  - construction that initializes a running mean/variance alongside its learnable per-channel gamma/beta;
+  - a forward pass that normalizes using batch statistics in train mode and the tracked running statistics in eval mode, updating the running statistics only in train mode;
+  - `parameters()`, returning its learnable gamma/beta.
+
+**Acceptance criteria:**
+
+- Group2d and batchNorm2d are implemented.
+
+**Test cases:** See `tests/test_dl_lib/test_nn/test_normalization.py`.
+
+### Efficient convolutions: depthwise separable
+
+A standard `Conv2d(in_channels, out_channels, kernel_size)` has `in_channels * out_channels * kernel_size**2` weights - every output channel mixes every input channel through its own full-size kernel. A depthwise separable convolution splits that into two steps: a *depthwise* convolution (one small kernel per input channel, no channel mixing, `in_channels * kernel_size**2` weights) followed by a *pointwise* `1x1` convolution (channel mixing with no spatial extent, `in_channels * out_channels` weights).
+
+![w09_pointwise](assets/w09_pointwise.gif "w09_pointwise")
+
+#### Task 10
+
+**Description:**
+
+`DepthwiseSeparableConv2d` is a convolution split into a depthwise stage (one small kernel per input channel, no channel mixing) followed by a pointwise 1x1 stage (channel mixing with no spatial extent). It provides:
+
+- construction from `in_channels`, `out_channels`, and `kernel_size`, matching an equivalent `Conv2d`'s output shape;
+- a forward pass that applies the depthwise stage then the pointwise stage in sequence;
+- `parameters()`, returning every learnable tensor from both stages.
+
+**Acceptance criteria:**
+
+- Depthwise separable convolutions are supported.
+
+**Test cases:** See `tests/test_dl_lib/test_vision/test_conv.py`.
+
+### MobileNet-style efficiency applied to U-Net
+
+Paper: <https://arxiv.org/pdf/1704.04861>.
+
+In Table 1 at width multiplier `alpha=1` and 224x224 input we can see alternating stride-2 block that doubles channels and halves resolution with a stride-1 block that only refines features at that new resolution:
+
+| stage | input size | channels | stride | repeat |
+| --- | --- | --- | --- | --- |
+| stem conv | 224x224 | 32 | 2 | 1 |
+| depthwise separable | 112x112 | 64 | 1 | 1 |
+| depthwise separable | 112x112 | 128 | 2 | 1 |
+| depthwise separable | 56x56 | 128 | 1 | 1 |
+| depthwise separable | 56x56 | 256 | 2 | 1 |
+| depthwise separable | 28x28 | 256 | 1 | 1 |
+| depthwise separable | 28x28 | 512 | 2 | 1 |
+| depthwise separable | 14x14 | 512 | 1 | 5 |
+| depthwise separable | 14x14 | 1024 | 2 | 1 |
+| depthwise separable | 7x7 | 1024 | 1 | 1 |
+
+I highly suggest you read the paper.
+
+#### Task 11
+
+**Description:**
+
+Try to create the best semantic segmentation model on the Oxford-IIIT Pet data. Do as minimum the following experiments:
+
+- Impact of adding a normalization layer (experiment with all).
+  - Which is the best layer to use for this dataset?
+- Impact of using depthwise separable convolutions.
+
+**Acceptance criteria:**
+
+- A model report file is created.
