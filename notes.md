@@ -196,6 +196,17 @@
       - [Task 10](#task-10-8)
     - [MobileNet-style efficiency applied to U-Net](#mobilenet-style-efficiency-applied-to-u-net)
       - [Task 11](#task-11-7)
+  - [Week 11 - Neural Style Transfer](#week-11---neural-style-transfer)
+    - [Task 01](#task-01-10)
+    - [Task 02](#task-02-10)
+    - [Task 03](#task-03-10)
+    - [Task 04](#task-04-10)
+    - [Task 05](#task-05-10)
+    - [Task 06](#task-06-10)
+    - [Task 07](#task-07-10)
+    - [Task 08](#task-08-10)
+    - [Task 09](#task-09-10)
+    - [Task 10](#task-10-9)
 
 ## Week 01 - Introduction to NumPy, Matplotlib and PyTorch
 
@@ -11094,3 +11105,658 @@ Try to create the best semantic segmentation model on the Oxford-IIIT Pet data. 
 **Acceptance criteria:**
 
 - A model report file is created.
+
+## Week 11 - Neural Style Transfer
+
+Today we are going to be discussing the paper "A Neural Algorithm of Artistic Style": <https://arxiv.org/abs/1508.06576>.
+
+<details>
+<summary>What did the authors try to do?</summary>
+
+![w11_abstr.png](assets/w11_abstr.png "w11_abstr.png")
+
+</details>
+
+<details>
+<summary>What type of AI task is this?</summary>
+
+This is our first encounter of a **Generative AI** task!
+
+</details>
+
+<details>
+<summary>Which figure shows the outputs of the model the authors created?</summary>
+
+![w11_fig2.png](assets/w11_fig2.png "w11_fig2.png")
+
+</details>
+
+We'll try to work towards example `E`:
+
+- the content photo is `Tuebingen_Neckarfront.jpg` in `DATA/style_transfer/contents/`;
+- the style is the painting `picasso.jpg` in `DATA/style_transfer/styles/`.
+
+![w11_task07_combined_objective.png](assets/w11_task07_combined_objective.png "w11_task07_combined_objective.png")
+
+<details>
+<summary>What are the task inputs?</summary>
+
+Two images:
+
+- A content image `C`;
+- A style image `S`.
+
+</details>
+
+<details>
+<summary>What is the desired output?</summary>
+
+A single output image that is:
+
+1. Reminiscent of the content image in terms objects.
+2. But which also reflects the features of the style image.
+
+</details>
+
+<details>
+<summary>Describe the architecture of the model used by the authors?</summary>
+
+They took a pretrained VGG-19 model, froze its parameters and replaced the max pooling operation with global average pooling:
+
+![w11_model.png](assets/w11_model.png "w11_model.png")
+
+</details>
+
+<details>
+<summary>How do we refer to the process of freezing a model's parameters and using it in this way to solve a task it was explicitly trained for?</summary>
+
+Inference - we serve the model to clients.
+
+</details>
+
+<details>
+<summary>How do we refer to the process of freezing a model's parameters and using it in this way to solve a task it was NOT explicitly trained for?</summary>
+
+Transfer learning!
+
+</details>
+
+<details>
+<summary>What if the task requires a different set of classes to be predicted?</summary>
+
+We could train a new output layer or classifier on top <- since this does not fundamentally change the feature extraction part (and in some cases is only additive), we still count this to be transfer learning.
+
+</details>
+
+<details>
+<summary>Give an example of transfer learning?</summary>
+
+Using ChatGPT to categorize bank transactions using `n`-shots.
+
+</details>
+
+<details>
+<summary>What is fine-tuning?</summary>
+
+A variant of transfer learning in which we unfreeze and update some or all of the weights on new data.
+
+</details>
+
+<details>
+<summary>Give an example of fine-tuning?</summary>
+
+Fine-tune an ImageNet model on satellite images.
+
+</details>
+
+<details>
+<summary>Does this paper do transfer learning or fine-tuning?</summary>
+
+It keeps model weights frozen - this is transfer learning.
+
+</details>
+
+<details>
+<summary>What are the two things this paper lacks that are typically heavily discussed in other papers?</summary>
+
+- Metrics.
+- Data splits: training, validation, test.
+
+</details>
+
+<details>
+<summary>Why are there no metrics mentioned?</summary>
+
+There is no clear ground truth since the blended image is judged subjectively - notice how the authors use `appealing` in the last sentence:
+
+![w11_model.png](assets/w11_model.png "w11_model.png")
+
+Our model report(s) would then report the output image itself rather than concrete numbers.
+
+</details>
+
+We'll follow the authors in their choice of a pretrained model and use VGG19 [from PyTorch](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.vgg19.html#torchvision.models.vgg19).
+
+<details>
+<summary>Should we preprocess our inputs in any way?</summary>
+
+Yep!
+
+Our model would scale RGB pixel values from `[0, 255]` to `[0.0, 1.0]`, then standardize each channel using `mean=[0.485, 0.456, 0.406]` and `std=[0.229, 0.224, 0.225]`.
+
+We'll also [`resize`](https://pillow.readthedocs.io/en/stable/reference/Image.html#PIL.Image.Image.resize) the longer side via bicubic interpolation using `Image.Resampling.BICUBIC`. This will help us in having an equal side for both inputs.
+
+</details>
+
+We should also postprocess the outputs. Essentially, every image goes through a function `normalize_for_vgg` before the network sees it, and then `denormalize_for_display` undoes that transform for plotting.
+
+### Task 01
+
+**Description:**
+
+Define these in `dl_lib.style_transfer.image`:
+
+- `load_image`: opens an image file, converts it to RGB, and returns a float tensor with channels first and values in `[0, 1]`. Only the longest side is resized to the requested length with bicubic interpolation; the other side keeps the aspect ratio.
+- `normalize_for_vgg`: subtracts the per-channel mean and divides by the per-channel standard deviation.
+- `_build_imagenet_stats`: the helper both normalization functions share: the mean and the standard deviation as three-channel tensors that broadcast over an image.
+- `denormalize_for_display`: undoes `normalize_for_vgg` and clamps the result to `[0, 1]`.
+- `convert_to_hwc_numpy`: takes one `(3, H, W)` image tensor and returns a NumPy array with the channels last (`(H, W, 3)`), detached, clamped to `[0, 1]` and copied to the CPU.
+
+Create a script that loads the content photo and the style painting with the longest side set to `256` pixels, normalizes each, prints the per-channel mean and standard deviation of the normalized photo, and plots a `2x3` figure with one row per image: the image as loaded, its normalized version (the model's input, linearly rescaled to `[0, 1]` for display only), and its round trip (`denormalize_for_display(normalize_for_vgg(image))`).
+
+**Acceptance criteria:**
+
+- Preprocessing images for VGG19 is supported.
+- Postprocessing outputs of VGG19 is supported.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_style_transfer/test_image.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 11 -t 1
+```
+
+```text
+content image shape: (3, 192, 256)
+style image shape  : (3, 256, 256)
+content normalized mean/std per channel: [-0.34878143668174744, -0.018289966508746147, 0.29474136233329773]
+                                          [0.8910688757896423, 0.8028811812400818, 1.0401911735534668]
+```
+
+![w11_task01_content_style_normalization.png](assets/w11_task01_content_style_normalization.png "w11_task01_content_style_normalization.png")
+
+<details>
+<summary>What value does the frozen model provide to the authors?</summary>
+
+They inspect what the network's intermediate layers "see" in an image.
+
+</details>
+
+<details>
+<summary>Which part(s) do(es) that?</summary>
+
+The activations of filters!
+
+If we had $C$ filter, then each location in the output feature map is a vector in $\R^C$, whose $i^{\text{th}}$ entry is the activation of the $i^{\text{th}}$ filter - $A_i(x, y)$.
+
+</details>
+
+<details>
+<summary>So if they keep the network frozen what is the optimizer optimizing?</summary>
+
+The values of an initially random noise image.
+
+![w11_g1.png](assets/w11_g1.png "w11_g1.png")
+![w11_g2.png](assets/w11_g2.png "w11_g2.png")
+
+</details>
+
+<details>
+<summary>Does that mean we should not calculate a gradient?</summary>
+
+No! It has to flow back through the frozen weights onto the input image.
+
+</details>
+
+<details>
+<summary>Is it clearer now why there is no data split section?</summary>
+
+There is no actual modelling part; nothing is actually fit to a dataset.
+
+The method optimizes the pixels of one image against one frozen network.
+
+There are no learned weights whose generalization a held-out set could measure.
+
+</details>
+
+### Task 02
+
+**Description:**
+
+Define the class `VggFeatureExtractor`. It wraps the convolutional part of a frozen, pretrained `torchvision` VGG19 and returns the activations of the requested layers in one forward pass. It should provide:
+
+- `__init__`: takes the tuple of requested layer names and the pretrained weights to load. It freezes the backbone parameter and replaces the max-pooling layers with a 2x2 average-pooling layer.
+- `_name_layers` (a `staticmethod`): maps each convolution's flat index in the backbone to its name. The block number starts at `1` and grows after every pooling layer; the within-block counter grows at every convolution and resets after every pooling layer.
+- `forward`: takes a `(N, 3, H, W)` batch of `[0, 1]` images, normalizes it with `normalize_for_vgg`, runs it through the backbone layer by layer and returns a dict from each requested name to the activation right after that convolution, before the ReLU.
+
+Create a script that loads the content photo with the longest side set to 256 pixels and extracts `conv1_1`, `conv2_1`, `conv3_1`, `conv4_2` and `conv5_1`. It:
+
+- prints the backbone's parameter count, the extractor's trainable-parameter count, whether the backbone is in `eval` mode, and each layer's channel count and spatial size;
+- saves a one-row figure of five panels, one per layer, each showing that layer's channel-mean feature map in the `viridis` colormap and titled with the layer name and its `(C, H, W)` shape.
+
+**Acceptance criteria:**
+
+- The VGG19 backbone is built.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_style_transfer/test_feature_extractor.py` (`TestInit`, `TestParameters`, `TestNameLayers`, `TestCall`, `TestForward`, `TestTo`). The class has no trains-one-epoch test because its backbone is frozen and has nothing to train.
+
+**Example output:**
+
+```bash
+# IMAGE_SIZE = 256, LAYERS = ("conv1_1", "conv2_1", "conv3_1", "conv4_2", "conv5_1")
+python run.py -w 11 -t 2
+```
+
+```text
+frozen backbone parameters:   20,024,384
+extractor.parameters(): 0
+backbone.training:     False
+
+layer      channels    spatial
+conv1_1          64    192x256
+conv2_1         128     96x128
+conv3_1         256      48x64
+conv4_2         512      24x32
+conv5_1         512      12x16
+```
+
+![w11_task02_vgg_feature_maps.png](assets/w11_task02_vgg_feature_maps.png "w11_task02_vgg_feature_maps.png")
+
+<details>
+<summary>Wait - what was our goal again?</summary>
+
+We want to create an image $X$ close in content to an image $C$ and in style to an image $S$.
+
+</details>
+
+<details>
+<summary>What would the loss function look like?</summary>
+
+$X$ should minimize $L(X; S, C) := \alpha L_{\text{content}}(X, C) + \beta L_{\text{style}}(X, S)$
+
+</details>
+
+<details>
+<summary>How do the authors define the relationship between "content" and raw pixel values?</summary>
+
+The content is not the same as raw pixel values. It is the learned features from them.
+
+![w11_content.png](assets/w11_content.png "w11_content.png")
+
+</details>
+
+<details>
+<summary>How can we measure the loss in regards to content?</summary>
+
+It is the Euclidean distance between the layer activations:
+
+$$L_{\text{content}}(X, C) = \sum_{\text{layers}\space l} w_l ||A(X)^{(l)} - A(C)^{(l)}||^2$$
+
+It answers questions like: "Does $X$ have a dog?"; "Does $X$ have a building?".
+
+![w11_lcontent.png](assets/w11_lcontent.png "w11_lcontent.png")
+
+</details>
+
+### Task 03
+
+**Description:**
+
+Define in `dl_lib.style_transfer.optimize` a function `optimize_image`:
+
+- It takes the starting image, a loss function that maps one image to a single number, the number of steps (`300` by default), the optimizer class (`AdamW` by default) and any keyword arguments for the optimizer.
+- It returns the optimized image and the loss recorded at every step. The caller's image stays untouched.
+
+Define in `dl_lib.style_transfer.functional`:
+
+- `calculate_content_loss`: it takes a generated activation and a target activation, and returns how far the activation of the image being generated is from a cached target activation, as the mean squared error between them.
+- `extract_image_features`: runs one image through a feature extractor. It takes the extractor, a function that maps a batch of `[0, 1]` images to a dict of activations by layer name, and an image. It returns the extractor's dict.
+
+Create a script that reconstructs the content photo from uniform random noise, once from a shallow layer and once from a deep layer of the frozen network. The script should print each run's first and last loss and the pixel mean squared error against the photo. It also shows a figure with the photo and both reconstructions, and a second figure with both loss curves.
+
+**Acceptance criteria:**
+
+- Both reconstructions end with a lower content loss than they start with.
+- The shallow-layer reconstruction has a lower pixel mean squared error against the photo than the deep-layer one.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_style_transfer/test_optimize.py` and `test_functional.py`.
+
+**Example output:**
+
+```bash
+# IMAGE_SIZE = 128, NUM_STEPS = 200, NOISE_LEARNING_RATE = 0.05, SHALLOW_LAYER = "conv2_1", DEEP_LAYER = "conv5_1"
+python run.py -w 11 -t 3
+```
+
+```text
+200 AdamW steps, starting from random noise, 96x128
+
+layer          loss (first)    loss (last)  pixel MSE vs original
+conv2_1             4.43748        0.00423                0.02304
+conv5_1             0.88354        0.00366                0.19983
+```
+
+![w11_task03_content_reconstruction.png](assets/w11_task03_content_reconstruction.png "w11_task03_content_reconstruction.png")
+
+![w11_task03_loss_curves.png](assets/w11_task03_loss_curves.png "w11_task03_loss_curves.png")
+
+<details>
+<summary>Why does the deep-layer pixel MSE end up almost 9 times higher than that of the shallow one?</summary>
+
+Because `conv5_1`'s activations constrain far fewer of the photo's exact pixels.
+
+</details>
+
+<details>
+<summary>How can we calculate the style loss?</summary>
+
+It is the Euclidean distance between Gram matrices across the activations:
+
+$$L_{\text{style}}(X, S) = \sum_{\text{layers}\space l} w_l ||G(X)^{(l)} - G(S)^{(l)}||^2$$
+
+</details>
+
+<details>
+<summary>What questions would this loss give answer to / measure?</summary>
+
+- `"Are all dogs blue?"`;
+- `"Are the buildings straight?"`;
+- `"Does yellow show up more in sections with horizontal lines?"`;
+- `"Is blue overrepresented?"`;
+- `"Do most white disks have gray patches in them?"`.
+
+</details>
+
+<details>
+<summary>What is the shape of the Gram matrix?</summary>
+
+`C x C`
+
+It is calculated per convolutional layer for all filters it produces (after the `ReLU` activation):
+
+![w11_nl1.png](assets/w11_nl1.png "w11_nl1.png")
+![w11_nl2.png](assets/w11_nl2.png "w11_nl2.png")
+
+</details>
+
+<details>
+<summary>What values does it hold?</summary>
+
+$$G_{i,j} = \Sigma_{(x, y)}A_i(x, y)A_j(x, y)$$
+
+Essentially, it answers the question *"For each pair of filters: how often is filter $A_i$ activated at the same time as the filter $A_j$?"*
+
+- If the vertical filter and the white filter happen to activate at the same locations frequently, then the entry in the Gram matrix will be large.
+- If they do not cooccur frequently the value would be small.
+
+> [!NOTE]
+> We are not interested in the amount of fluctuation or variance of a property (ex "blue"); we are interested in capturing unexpectedly frequent coactivations.
+
+</details>
+
+<details>
+<summary>Can two different images have the same style?</summary>
+
+Yes.
+
+</details>
+
+<details>
+<summary>What does that mean for their Gram matrices?</summary>
+
+They are the same.
+
+</details>
+
+See how the first two images are different but their Gram matrices are the same:
+
+![w11_eq_gram.png](assets/w11_eq_gram.png "w11_eq_gram.png")
+
+The Gram matrices of a chosen convolutional block of two different images are close to each other if the `???` are similar.
+
+<details>
+<summary>What is the missing phase?</summary>
+
+local styles of the two input images
+
+</details>
+
+And this is exactly what we use for a loss function: if $G(1)$ and $G(2)$ are Gram matrices for two images, their *style difference* could be defined as $||G(1) - G(2)||_F$.
+
+### Task 04
+
+**Description:**
+
+Two loaded images rarely share a height and width. To address this let's define in `dl_lib.style_transfer.image` a function `resize_to_match`. It gives one image the height and width of another.
+
+- It takes the 3-channel image in `[0, 1]` to resize and a reference tensor whose last two axes are height and width (ex. an image or a feature map). It resizes with bicubic interpolation and clamps the values back to `[0, 1]`.
+- It returns a 3-channel image with the reference's height and width.
+
+Define in `dl_lib.style_transfer.functional` a function `calculate_gram_matrix`. It takes a batch of activations and returns the Gram matrix per image.
+
+Create a script that loads the content photo and the painting at a longest side of `256` pixels, resizes the painting to the photo's height and width, and compares their Gram matrices at `conv1_1`. Show a figure with both Gram matrices as heatmaps.
+
+**Acceptance criteria:**
+
+- The Gram matrix can be computed.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_style_transfer/test_image.py` and `test_functional.py`.
+
+**Example output:**
+
+```bash
+# IMAGE_SIZE = 256, STYLE_LAYER = "conv1_1"
+python run.py -w 11 -t 4
+```
+
+```text
+gram shape per image: (64, 64)
+```
+
+![w11_task04_gram_matrices.png](assets/w11_task04_gram_matrices.png "w11_task04_gram_matrices.png")
+
+<details>
+<summary>What do the heatmaps show, and what would a diagonal-only matrix mean?</summary>
+
+Bright diagonal cells are channels that fire strongly on their own; off-diagonal cells are channel pairs that fire together.
+
+</details>
+
+<details>
+<summary>A single layer's Gram matrix captures one scale of texture. How do we capture strokes of many sizes?</summary>
+
+We sum the Gram-matrix losses over several layers, **each weighted**, so shallow layers cover fine strokes and deep layers coarse structure.
+
+</details>
+
+### Task 05
+
+**Description:**
+
+Let's define the style loss.
+
+Define in `dl_lib.style_transfer.functional`:
+
+- `calculate_style_grams`: takes a dict of activations by layer name and the layers to use, and returns the Gram matrix of each named layer.
+- `calculate_style_loss_terms`: returns, for each weighted layer, the mean squared difference between the generated image's Gram matrix and the target Gram matrix, scaled by that layer's weight.
+- `calculate_style_loss`: returns the sum of those terms as a single number.
+
+Create a script that compares the content photo and the painting by the style loss over `conv1_1`, `conv2_1`, `conv3_1`, `conv4_1` and `conv5_1`, each weighted `0.2`.
+
+**Acceptance criteria:**
+
+- The style loss is defined.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_style_transfer/test_functional.py`.
+
+**Example output:**
+
+```bash
+# IMAGE_SIZE = 256
+python run.py -w 11 -t 5
+```
+
+```text
+style layers and weights: {'conv1_1': 0.2, 'conv2_1': 0.2, 'conv3_1': 0.2, 'conv4_1': 0.2, 'conv5_1': 0.2}
+
+calculate_style_loss(style vs itself):   0.00000000
+calculate_style_loss(content vs style):  1.250e-06
+
+layer        weighted term (content vs style)
+conv1_1                             5.261e-07
+conv2_1                             3.512e-07
+conv3_1                             2.034e-07
+conv4_1                             4.139e-08
+conv5_1                             1.278e-07
+```
+
+### Task 06
+
+**Description:**
+
+Define `build_style_grams` in `dl_lib.style_transfer.loss`. It takes a dict of activations by layer name and the layers to use, and returns the Gram matrix of each named layer.
+
+Create a script that synthesizes a texture from noise. It optimizes a uniform random noise image against the style loss alone. Use a `128x128` noise start drawn after seeding with `0`. Show a figure with the noise start, the painting and the result, and a second figure with the loss curve.
+
+**Acceptance criteria:**
+
+- Noise can be tuned to represent the style of a painting.
+
+**Test cases:**
+
+See `test_functional.py` (`TestCalculateStyleGrams`) and `test_loss.py`.
+
+**Example output:**
+
+```bash
+# IMAGE_SIZE = 128, NUM_STEPS = 300, NOISE_LEARNING_RATE = 0.05
+python run.py -w 11 -t 6
+```
+
+```text
+style_loss: 6.868e-05 -> 2.851e-07
+```
+
+![w11_task06_texture_synthesis.png](assets/w11_task06_texture_synthesis.png "w11_task06_texture_synthesis.png")
+
+![w11_task06_loss_curve.png](assets/w11_task06_loss_curve.png "w11_task06_loss_curve.png")
+
+The methodology of the paper can then be defined as:
+
+- Goal: Find an image $X$ close in content to $C$ and in style to $S$
+- To find $X$ minimize $L(X; S, C) := \alpha L_{\text{content}}(X, C) + \beta L_{\text{style}}(X, S)$
+- $L_{\text{content}}(X, C)$: Euclidean distance between the layer activations
+  - $L_{\text{content}}(X, C) = \sum_{\text{layers}\space l} w_l ||A(X)^{(l)} - A(C)^{(l)}||^2$
+  - "Does $X$ have a dog?"; "Does $X$ have a building?"
+- $L_{\text{style}}(X, S)$: Euclidean distance between Gram matrices across the activations
+  - $L_{\text{style}}(X, S) = \sum_{\text{layers}\space l} w_l ||G(X)^{(l)} - G(S)^{(l)}||^2$
+  - "Are all dogs blue?"; "Are the buildings straight?"
+- Initialize $X$ as random noise.
+- Gradient descent augments $X$ to efficiently decrease $L$.
+
+### Task 07
+
+**Description:**
+
+Define in `dl_lib.style_transfer.loss`:
+
+- `StyleTransferObjective`: holds everything a run optimizes toward: the content layer, the style layers with their weights, the content weight and the style weight. It provides:
+  - validation: rejects an empty set of style-layer weights and any negative weight, with an error.
+  - `style_layers`: returns the style-layer names in the order of the weights.
+  - `combine`: aggregates the content loss and the style loss.
+- `StyleTargets`: holds the two cached targets one run is scored against: the detached activation of the content image at the content layer, and the detached Gram matrix of the style image at every weighted style layer. It provides:
+  - `build`: takes the extractor, the content image, the style image and the objective, and extracts the features of each image once.
+- `StyleTransferLoss`: the function the optimizer minimizes. It scores one image against fixed targets. It provides:
+  - `score`: returns the raw content loss and the raw style loss of one image.
+  - calling it returns the combined loss of one image.
+- `make_style_transfer_loss`: builds the loss for one content and style pair. It takes the extractor, the two images and the objective, builds the targets once and returns the loss.
+
+Create a script that stylizes the content photo. Use a longest side of `256` pixels, the content layer `conv4_2`, the five style layers each weighted `0.2`, a content weight of `1` and a style weight of `1e6`. Show a figure with the content photo, the style painting and the result.
+
+**Acceptance criteria:**
+
+- The end-to-end pipeline for Neural style transfer is implemented.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_style_transfer/test_loss.py`.
+
+**Example output:**
+
+```bash
+# IMAGE_SIZE = 256, NUM_STEPS = 500, content_weight = 1.0, style_weight = 1e6, ADAMW_LEARNING_RATE = 0.05
+python run.py -w 11 -t 7
+```
+
+```text
+combined loss: 73.86555 -> 0.14334
+```
+
+![w11_task07_combined_objective.png](assets/w11_task07_combined_objective.png "w11_task07_combined_objective.png")
+
+> [!NOTE]
+> The look depends on the style weight: a lower one keeps the houses photographic and a higher one dissolves the town, so it is worth rerunning the script with another value.
+
+<details>
+<summary>What would the baseline model represent in the task of neural style transfer?</summary>
+
+A trivial `0.5`/`0.5` pixel blend.
+
+</details>
+
+### Task 08
+
+**Description:**
+
+Try to achieve a higher quality output for the example we worked on in class: `DATA/style_transfer/contents/Tuebingen_Neckarfront.jpg` and `DATA/style_transfer/styles/picasso.jpg`.
+
+Because this is a generative task, show the result instead of showing metrics.
+
+**Acceptance criteria:**
+
+- A model report is created.
+
+### Task 09
+
+**Description:**
+
+The authors present multiple styles in their paper - see `Figure 2`. We only looked at style `E` - `picasso`.
+
+Grab another style of your choice and create a model that blends the input image `DATA/style_transfer/contents/Tuebingen_Neckarfront.jpg` with it.
+
+**Acceptance criteria:**
+
+- A model report is created.
+
+### Task 10
+
+**Description:**
+
+Create a script that takes a path to an input image and a path to a style image and blends them together saving the result to disk and displaying it.
+
+Demonstrate how your script can be used with an image and style of your choice.
+
+**Acceptance criteria:**
+
+- A script that can perform neural style transfer is created.
