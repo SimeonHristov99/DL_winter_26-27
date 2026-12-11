@@ -53,7 +53,7 @@ Grading:
 ~~[ ] Midterm:~~
 ~~Date: 16.12.~~
 ~~Room: ???~~
-~~Time: 6 pm, ~1 hour.~~
+~~Time: 6 pm, 1 hour.~~
 ~~Content: theoretical questions and one-two tasks.~~
 
 - [ ] Final (writing):
