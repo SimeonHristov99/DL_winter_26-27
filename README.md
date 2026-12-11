@@ -49,11 +49,11 @@ Grading:
   - Two of the most important deliverables are:
     - Behavior-driven development.
     - Presence of a model report file.
-- [ ] Midterm:
-  - Date: 16.12.
-  - Room: ???.
-  - Time: 6 pm, ~1 hour.
-  - Content: theoretical questions and one-two tasks.
+~~- [ ] Midterm: ~~
+~~  - Date: 16.12. ~~
+~~  - Room: ???. ~~
+~~  - Time: 6 pm, ~1 hour. ~~
+~~  - Content: theoretical questions and one-two tasks. ~~
 - [ ] Final (writing):
   - writing a topic.
   - at most two tasks (meaning no tasks is possible).
