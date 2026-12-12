@@ -112,7 +112,9 @@
 #
 #         # When
 #         outputs, final_states = rnn(torch.randn(5, 6, 2))
-#         actual_hidden = top_cell.extract_hidden(final_states[-1])
+#         top_state = final_states[-1]
+#         assert isinstance(top_state, torch.Tensor)
+#         actual_hidden = top_cell.extract_hidden(top_state)
 #         expected_hidden = outputs[:, -1]
 #
 #         # Then
