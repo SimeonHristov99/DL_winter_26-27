@@ -207,6 +207,18 @@
     - [Task 08](#task-08-10)
     - [Task 09](#task-09-10)
     - [Task 10](#task-10-9)
+  - [Week 12 - Recurrent Neural Networks](#week-12---recurrent-neural-networks)
+    - [Sequential data](#sequential-data)
+      - [Task 01](#task-01-11)
+    - [The Elman cell](#the-elman-cell)
+      - [Task 02](#task-02-11)
+      - [Task 03](#task-03-11)
+    - [The GRU cell](#the-gru-cell)
+      - [Task 04](#task-04-11)
+      - [Task 05](#task-05-11)
+    - [The LSTM cell](#the-lstm-cell)
+      - [Task 06](#task-06-11)
+    - [Task 07](#task-07-11)
 
 ## Week 01 - Introduction to NumPy, Matplotlib and PyTorch
 
@@ -11760,3 +11772,857 @@ Demonstrate how your script can be used with an image and style of your choice.
 **Acceptance criteria:**
 
 - A script that can perform neural style transfer is created.
+
+## Week 12 - Recurrent Neural Networks
+
+### Sequential data
+
+<details>
+
+<summary>What is sequential data?</summary>
+
+- **Ordered** in time or space.
+- Having an order between the data points, means that there is an **implicit dependency** between them.
+
+</details>
+
+<details>
+
+<summary>Give three examples of sequential data.</summary>
+
+- Text.
+- Time series (stock market movements).
+
+![w12_sequential_data_examples.png](assets/w12_sequential_data_examples.png "w12_sequential_data_examples.png")
+
+- Audio waves.
+
+![w12_audio_waves.png](assets/w12_audio_waves.png "w12_audio_waves.png")
+
+</details>
+
+<details>
+
+<summary>Which typical preprocessing technique is not applicable when solving a problem involving sequential data?</summary>
+
+No random train-validation-test splitting when working with sequential data!
+
+<details>
+
+<summary>Why?</summary>
+
+Introduces the problem of **look-ahead** bias in which the model has information about the future.
+
+</details>
+
+</details>
+
+<details>
+
+<summary>How can we solve this?</summary>
+
+1. Split by time, not by observation.
+  ![w12_split_by_time_example.png](assets/w12_split_by_time_example.png "w12_split_by_time_example.png")
+   - Pros:
+     - Straightforward.
+     - Great for simple use-cases.
+   - Cons:
+     - Model becomes unreliable as OOT samples grow.
+2. Use a rolling window approach: take $n$ samples and predict (the $n + 1$, a label, etc). **<- preferred**
+
+</details>
+
+Today we are going to explore the [UCI Human Activity Recognition (HAR) dataset](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones).
+
+<details>
+<summary>What data does this dataset provide?</summary>
+
+People wore a smartphone on the waist while doing six activities (`WALKING`, `WALKING_UPSTAIRS`, `WALKING_DOWNSTAIRS`, `SITTING`, `STANDING`, `LAYING`), and the phone recorded six inertial channels at `50` Hz - three total-acceleration axes and three body-gyroscope axes.
+
+The recordings are cut into windows of `128` steps (`2.56` seconds), and the label of a window is the activity.
+
+</details>
+
+The data is available in our directory `DATA/uci_har`.
+
+<details>
+<summary>What does the file <code>activity_labels.txt</code> represent?</summary>
+
+It is a mapping from the index/label of an activity to the name of the activity.
+
+</details>
+
+<details>
+<summary>What do the files in the folder <code>train/signals</code> represent?</summary>
+
+- Each file contains $7,352$ rows, one for each training window.
+  - Each row contains $128$ readings (about $2.56$ seconds of data) from one sensor channel (such as the gyroscope's z-axis).
+
+</details>
+
+<details>
+<summary>What is the shape of a single sample then?</summary>
+
+Our models will now take one window and try to classify its activity.
+
+`(128, 6)`: `128` time steps, with `6` channel values at each step.
+
+</details>
+
+In other words, to feed the training data to the model, we need to chunk it first to create **sequences** that the model can use as training examples.
+
+<details>
+<summary>Having understood this, what would the term "sequence length" mean?</summary>
+
+The number of time steps in a single sample.
+
+If we had a batch of `n` samples: `(n, 128, 6)`, we'd have this:
+
+![w12_seq_len_example.png](assets/w12_seq_len_example.png "w12_seq_len_example.png")
+
+</details>
+
+<details>
+<summary>Is there an overlap between consecutive rows?</summary>
+
+Yes - 50% of the data is duplicated.
+
+See it in the dataset card: "The sensor signals (accelerometer and gyroscope) were pre-processed by applying noise filters and then sampled in fixed-width sliding windows of 2.56 sec and 50% overlap (128 readings/window).".
+
+</details>
+
+<details>
+<summary>What does the file <code>y_train.txt</code> represent?</summary>
+
+It shows the label of the activity performed in each window.
+
+</details>
+
+This is what we are going to try to predict!
+
+<details>
+<summary>What does the file <code>subject_train.txt</code> represent?</summary>
+
+It shows the id of the participant from which each window was drawn.
+
+</details>
+
+<details>
+<summary>Does the file <code>subject_train.txt</code> hold consecutive values?</summary>
+
+Nope - some of the participants are missing.
+
+</details>
+
+<details>
+<summary>Which are they and where can we find them?</summary>
+
+The "missing" participants and their data is the testing set itself.
+
+Essentially, we have $21$ training participants and $9$ test participants.
+
+</details>
+
+<details>
+<summary>We would like to create a validation set of five participants - what is the easiest way to do this?</summary>
+
+We can split the training set in a deterministic fashion:
+
+1. We sort the training participant ids in an ascending order.
+2. We randomly shuffle the positions of the sorted ids using a seed: `torch.randperm(len(ids), generator=torch.Generator().manual_seed(0))`.
+3. We take the participant ids that land on the first `5` shuffled positions.
+
+In that way the three final splits would hold `16` train, `5` validation and `9` test participants.
+
+</details>
+
+If you look at the data, you'll see that the data values have different fluctuations.
+
+<details>
+<summary>How can we handle this?</summary>
+
+We can standardize the values per channel. We'll calculate the mean and the standard deviation and use them.
+
+</details>
+
+<details>
+<summary>Are the mean and std different per split (train, val, test)?</summary>
+
+No! We should calculate them only on the training set and then reuse them on the validation and testing ones!
+
+</details>
+
+<details>
+<summary>What would the baseline model predict?</summary>
+
+It would predict a constant value - the most common training activity.
+
+</details>
+
+<details>
+<summary>How would we calculate the macro F1 score in this context?</summary>
+
+It'll measure how well a model predicts each activity, giving all six activities equal importance.
+
+1. We calculate an F1 score for each activity:
+  \[
+  F1 = \frac{2 \times \text{precision} \times \text{recall}}{\text{precision} + \text{recall}}
+  \]
+2. We then take the average of the six scores.
+
+</details>
+
+#### Task 01
+
+**Description:**
+
+Define the following functions in the `data` module of the recurrent package:
+
+- `load_group`: loads the `"train"` or `"test"` group and returns the windows as a `float32` tensor of shape `(n, 128, 6)`, the activity index (`0` to `5`) of every window and the participant id of every window.
+- `split_subjects`: takes the participant id of every window, a number of validation participants and a seed. It sorts the distinct ids, shuffles their positions with a seeded `torch.randperm` and returns the sorted training ids and the sorted validation ids.
+- `make_har_splits`: takes a data root (`DATA/uci_har` by default), a seed (`0` by default) and a number of validation participants (`5` by default). It returns the windows and labels of the training, validation and test splits, and their participant ids. The official test participants form the test split. Every channel is standardized with the mean and the standard deviation of the training windows only, through a private `_standardize` helper.
+- `calculate_majority_class_macro_f1`: takes the training labels, the labels to score and a number of classes (six by default). It scores, on the given labels, the baseline that always predicts the most common training class, as a fraction.
+
+Create a script that builds the splits with seed `0` and `5` validation participants (so `16` training, `5` validation and `9` test participants) and, for each split, prints the number of participants, the window shape and the window count per activity. It then prints the validation and test macro F1 of the majority-class baseline, and shows a figure of one training window per activity: two rows (the three accelerometer channels on top, the three gyroscope channels below) by six activity columns, in standardized units.
+
+**Acceptance criteria:**
+
+- Data loading is implemented.
+- Data splitting is implemented.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_recurrent/test_data.py`, classes `TestLoadGroup`, `TestSplitSubjects`, `TestStandardize`, `TestMakeHarSplits` and `TestCalculateMajorityClassMacroF1`.
+
+**Example output:**
+
+```bash
+python run.py -w 12 -t 1
+```
+
+```text
+     train: 16 participants, windows (5625, 128, 6), per activity [943, 816, 745, 985, 1061, 1075]
+validation:  5 participants, windows (1727, 128, 6), per activity [283, 257, 241, 301, 313, 332]
+      test:  9 participants, windows (2947, 128, 6), per activity [496, 471, 420, 491, 532, 537]
+majority-class baseline:
+  validation macro F1: 5.4%
+        test macro F1: 5.1%
+```
+
+> [!NOTE]
+> Notice how we are **stacking the files**! We are saying that for each time step we have `6` channel values!
+
+### The Elman cell
+
+So far, we've only seen feed-forward networks.
+
+RNNs are a different class of networks that have connections pointing back at the same neuron.
+
+Recurrent neuron:
+
+- Input `x`.
+- Output `y`.
+- Hidden state `h`.
+
+![w12_rnn_example.png](assets/w12_rnn_example.png "w12_rnn_example.png")
+
+In PyTorch this is implemented in the class `nn.RNN()`.
+
+![w12_rnn_internals.png](assets/w12_rnn_internals.png "w12_rnn_internals.png")
+
+- Two inputs:
+  - current input data `x`;
+  - previous hidden state `h`.
+- Two outputs:
+  - current output `y`;
+  - next hidden state `h`.
+- What happens in the block `weights & activation` is subject to implementation - **different styles exist**.
+
+<details>
+<summary>Which are the most famous cell designs?</summary>
+
+- Elman: this is a "plain" version in which we only have a weighted sum and an activation;
+- GRU: a more complex Elman that includes modifications (also called **gates**) to the weighted sums and activation(s);
+- LSTM: a more complex version of the GRU that includes more modifications.
+
+</details>
+
+The classic Elman cell weighs the input and the hidden state and then sums them up. This is a simplified illustration of the formula, not the code you write:
+
+```python
+class RNNCell:
+    # ...
+    def forward(
+        self, xs: torch.Tensor, hidden: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        if hidden is None:
+            hidden = torch.zeros(xs.shape[0], self.weight_hh.shape[0])
+        h_new = torch.tanh(
+            xs @ self.weight_ih.T
+            + self.bias_ih
+            + hidden @ self.weight_hh.T
+            + self.bias_hh
+        )
+        return h_new
+```
+
+Take a look at the documentations of:
+
+- the [nn.RNNCell](https://docs.pytorch.org/docs/stable/generated/torch.nn.RNNCell.html) class;
+- and the [nn.RNN](https://docs.pytorch.org/docs/stable/generated/torch.nn.RNN.html) class.
+
+<details>
+<summary>In our context, what shape would <code>xs</code> have when we pass it through a single cell?</summary>
+
+`(1, 6)`: one RNN cell processes one time step at a time, so a batch of one has input shape `(1, 6)`: one sample, six channel values at that step.
+
+</details>
+
+<details>
+<summary>What would the shape of the hidden state be?</summary>
+
+This is a hyperparameter.
+
+It is `(1, hidden_size)`, where `hidden_size` is the memory size for the whole RNN.
+
+</details>
+
+The output at each time step depends on all the previous inputs.
+
+Recurrent networks maintain **memory through time**, which allows them to handle sequential data well.
+
+Given this property we can unroll them through time:
+
+![w12_unrolling_rnn.png](assets/w12_unrolling_rnn.png "w12_unrolling_rnn.png")
+
+![w12_unrolling_rnn2.gif](assets/w12_unrolling_rnn2.gif "w12_unrolling_rnn2.gif")
+
+<details>
+<summary>What can we notice about the formula used by the above GIF?</summary>
+
+It uses a different formula: the weight matrix is shared for the input and hidden state.
+
+Please ignore it - we'll use different matrices for each.
+
+</details>
+
+Also we needn't limit ourselves to a single RNN layer. In fact, most of the times 2 or 3 of them stacked on top of each other work quite well!
+
+![w12_deep_rnn.png](assets/w12_deep_rnn.png "w12_deep_rnn.png")
+
+<details>
+<summary>What should I expect an untrained cell to do with a moving window and a still one?</summary>
+
+Even with random weights, the hidden state is a function of the inputs, so a window that keeps changing should keep moving the hidden state, while a window that hardly changes should let the hidden state settle. A heatmap with the steps on one axis and the hidden units on the other shows this directly.
+
+</details>
+
+#### Task 02
+
+**Description:**
+
+The cells module of the recurrent package provides:
+
+- `draw_uniform_weights`, a function that takes a shape, a hidden size and a seeded `torch.Generator`. It returns a tensor of that shape with entries drawn uniformly between minus and plus one over the square root of the hidden size.
+- `WEIGHT_NAMES`, the tuple `("weight_ih", "weight_hh", "bias_ih", "bias_hh")`.
+- `RecurrentCell`, the abstract base of every cell. `n_gates` is a class attribute, `1` by default: the number of stacked weight blocks (`1` for Elman, `3` for GRU and `4` for LSTM). Its methods are:
+  - A constructor that takes an input size, a hidden size and a seed. It draws the four weights in the order of `WEIGHT_NAMES`, from one generator seeded with the seed, through `draw_uniform_weights`, and makes them trainable. The shapes are `(n_gates * hidden, input)`, `(n_gates * hidden, hidden)` and two biases of `n_gates * hidden` entries.
+  - `_make_trainable`, a private method that replaces every weight by a detached copy that is a leaf tensor requiring a gradient.
+  - `collect_parameters` returns the four weights in the order of `WEIGHT_NAMES`, for an optimizer.
+  - `to` moves the four weights to a device, makes them trainable leaves again on that device and returns the same cell.
+  - `__call__` takes one step and an optional state and delegates to `forward`.
+  - `_project`, a private method that takes one step `x` of shape `(batch, input_size)` and a hidden vector of shape `(batch, hidden_size)`. It returns two tensors of shape `(batch, n_gates * hidden_size)`: `x @ weight_ih.T + bias_ih` and `hidden @ weight_hh.T + bias_hh`.
+  - `_zeros`, a private method that takes one step `x` and returns a zero tensor of shape `(batch, hidden_size)` on the device and dtype of `x`.
+  - `create_initial_state`, `extract_hidden` and `forward` are all abstract. `create_initial_state` takes one step and returns the all-zero state for its batch. `extract_hidden` takes a state and returns the `(batch, hidden_size)` hidden vector that a classifier reads from it. `forward` takes one step and a previous state and returns the new state.
+- `HiddenStateCell`, a `RecurrentCell` whose state is the hidden vector itself. `create_initial_state` returns `_zeros` of the step and `extract_hidden` returns the state.
+- `ElmanCell`, a `HiddenStateCell` that defines `forward`. Its new state is the `tanh` of the sum of the two tensors that `_project` returns. Without a previous state it starts from the initial state.
+
+Then, update the functional module to provide `unroll`. It takes a cell and sequences of shape `(batch, steps, features)`. It starts from `create_initial_state`, feeds the steps to the cell one at a time, and returns a list with one hidden vector per step, read through `extract_hidden`. It is a list, not a stacked tensor, so a caller can take gradients with respect to each state.
+
+Create a script that runs an untrained Elman cell (hidden size `32`, seed `0`) over three standardized training windows together: the first training window of walking, of sitting and of laying (activity indices `0`, `3` and `5`). It prints the number of hidden states and the shape of one, and saves a figure with one heatmap per window. The columns are the steps, the rows are the hidden units, and each column is the hidden vector after that step. All three heatmaps share the color range `-1` to `1` (the `coolwarm` colormap) and one colorbar.
+
+**Acceptance criteria:**
+
+- The weights have the `torch.nn` shapes for the cell's `n_gates`, are trainable leaf tensors, and `collect_parameters` lists them in the order of `WEIGHT_NAMES`.
+- A cell built twice with the same seed has the same weights.
+- One Elman step equals the `tanh` of the sum of the two projections, and a step without a state equals a step from the zero state.
+- `unroll` returns one `(batch, hidden)` hidden vector per step.
+- The script prints the hidden-state count and shape and saves the heatmaps.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_recurrent/test_cells.py` and `tests/test_dl_lib/test_recurrent/test_functional.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 12 -t 2
+```
+
+```text
+128 hidden states, each of shape (3, 32)
+```
+
+![w12_task02_hidden_state.png](assets/w12_task02_hidden_state.png "w12_task02_hidden_state.png")
+
+The walking window changes from step to step in most hidden units, with no stable pattern. The sitting and laying windows give horizontal bands: each hidden unit settles at a nearly constant value, after a short transient in the first steps.
+
+Even with random weights, the hidden state separates a moving window from a still one.
+
+<details>
+<summary>How would our architecture look like after the recurrent network?</summary>
+
+We can have a linear layer that takes the last hidden state and returns `6` neurons.
+
+</details>
+
+<details>
+<summary>What will we do with the logits?</summary>
+
+We'll pass them through a cross-entropy function (that implicitly does softmax).
+
+</details>
+
+<details>
+<summary>What starting loss should we expect?</summary>
+
+Cross-entropy for one window is `-ln(p_true)`, where `p_true` is the probability the model gives the correct class.
+
+A model that knows nothing gives all six classes equal probability, `1/6`. That gives `-ln(1/6) = ln(6) ≈ 1.79`.
+
+</details>
+
+#### Task 03
+
+**Description:**
+
+Let's train an Elman classifier!
+
+`dl_lib/metrics/functional.py` provides `calculate_macro_f1`. It takes the true labels, the predicted labels and the number of classes. It returns the macro F1 as a fraction.
+
+`dl_lib/recurrent/classifier.py` provides `SequenceClassifier`, a recurrent cell followed by a linear head that reads the last hidden state into class logits. It has the attributes `cell`, `n_classes`, `weight` and `bias`, and these methods:
+
+- A constructor that takes a cell, a number of classes and a seed. The head `weight` has shape `(n_classes, hidden_size)` and is drawn through `draw_uniform_weights` from a generator seeded with the seed. The head `bias` has `n_classes` zeros. Both are trainable leaf tensors.
+- `logits_from` takes the hidden vector after the last step and returns `last_hidden @ weight.T + bias`.
+- `__call__` takes sequences of shape `(batch, steps, features)` and, optionally, integer labels of shape `(batch,)`. It unrolls the cell, reads the last hidden vector through `logits_from` and returns a dictionary with `"logits"`. When labels are given it also holds `"loss"`, the mean cross-entropy.
+- `collect_parameters` lists the cell weights, then the head weight and bias, for an optimizer.
+- `to` moves the cell and the head to a device.
+
+`dl_lib/recurrent/training.py` provides:
+
+- `TrainingHistory`, a dictionary with the keys `loss`, `validation_step`, `train_loss_at_validation`, `validation_loss` and `validation_f1`. Each holds a list.
+- `predict_classes` takes a classifier and sequences and returns the index of the highest logit per sequence, shape `(batch,)`, without recording gradients.
+- `iterate_batches` takes inputs, labels, a batch size and a seeded generator. It yields `(batch_inputs, batch_labels)` pairs forever: it shuffles the examples, walks through them in full batches and draws a new shuffle when a full batch no longer fits, so the leftover examples of a pass are skipped.
+- `_evaluate`, a private function that returns the mean cross-entropy and the predictions of a classifier on a whole set without recording gradients.
+- `train_classifier` takes a classifier, an optimizer, the training data and a number of steps, plus a batch size (`64` by default), a seed (`0`), optional validation data and an `eval_every` interval (`0` for never). The seed fixes the batch order. For every step it takes one batch from `iterate_batches`, zeroes the gradients, computes the loss, backpropagates and lets the optimizer step. It appends the loss of every step to the history. Every `eval_every` steps it also runs the whole training set and the whole validation set, with the same weights, and appends the step, the mean cross-entropy on each set and the macro F1 of the validation predictions, through `calculate_macro_f1`, as a fraction.
+
+Create a script that trains one Elman classifier (hidden size `32`, seed `0`, which fixes the weights and the batch order) with Adam at learning rate `0.01` for `300` optimizer steps of batch size `64`, on the full `128`-step windows, validating every `25` steps. It prints the number of steps per window and optimizer steps, then the training loss and the validation loss at the last validation step (both measured on the whole set) and the validation macro F1 next to the majority baseline. It saves a plot of the training-window loss and the validation-window loss at the validation steps (loss axis from `0` to `2`).
+
+**Acceptance criteria:**
+
+- An Elman RNN is trained.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_metrics/test_functional.py`, `tests/test_dl_lib/test_recurrent/test_classifier.py` and `tests/test_dl_lib/test_recurrent/test_training.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 12 -t 3
+```
+
+```text
+128 steps per window, 300 optimizer steps, seed 0
+final training loss: 0.600
+final validation loss: 0.914
+validation macro F1: 60.7%
+```
+
+![w12_task03_training.png](assets/w12_task03_training.png "w12_task03_training.png")
+
+The two losses are read at the last validation step, on the whole sets.
+
+The Elman classifier learns far beyond the baseline, but its validation loss stays well above its training loss.
+
+### The GRU cell
+
+The Elman cell updates the hidden state at every step like so:
+
+```text
+h' = tanh(W_x x + b_x + W_h h + b_h)
+```
+
+<details>
+<summary>Why might it learn limited information from the early steps?</summary>
+
+To learn from an early step, the loss at the end of the window must send a gradient back to that step.
+
+If the gradient shrinks at every step on the way back, the early steps get almost no learning signal, and the early steps of the window add evidence the cell cannot use.
+
+</details>
+
+<details>
+<summary>Do you know how this problem is called?</summary>
+
+This is the famous **short-term memory problem**.
+
+</details>
+
+To learn from an early step, the loss must send a gradient back through every one of those overwrites, and each one shrinks it.
+
+The GRU (gated recurrent unit) adds two gates: vectors of numbers between `0` and `1`, computed from the same `x` and `h`, that multiply other vectors element by element. A gate near `0` closes what it multiplies; a gate near `1` lets it through.
+
+![w12_gru_internals.png](assets/w12_gru_internals.png "w12_gru_internals.png")
+
+The [documentation of PyTorch](https://docs.pytorch.org/docs/stable/generated/torch.nn.GRUCell.html) has the formulas laid out as such:
+
+![w12_gru_internals_torch.png](assets/w12_gru_internals_torch.png "w12_gru_internals_torch.png")
+
+These variables are the famous **gates**:
+
+- `r` = reset gate;
+- `z` = update gate;
+- `n` = candidate gate.
+
+<details>
+<summary>How is the reset gate related to the candidate value?</summary>
+
+It dictates how much of the old state the candidate takes into account.
+
+</details>
+
+<details>
+<summary>What does <code>r = 0</code> mean?</summary>
+
+The candidate ignores `h` and looks at the input alone (like the first step of a sequence).
+
+</details>
+
+<details>
+<summary>What is the responsibility of the update gate?</summary>
+
+It decides how much of the old state survives into the new one.
+
+</details>
+
+<details>
+<summary>With what values for the reset and update gate would we get the original Elman behavior?</summary>
+
+`r = 1` and `z = 0`
+
+</details>
+
+<details>
+<summary>What happens to the gradient when <code>z = 1</code>?</summary>
+
+It is multiplied by `1` instead of being shrunk by a `tanh` and a weight matrix.
+
+</details>
+
+We can visualize the gates as follows:
+
+![w12_gru_internals2.png](assets/w12_gru_internals2.png "w12_gru_internals2.png")
+
+Example:
+
+```python
+rnn = nn.GRU(10, 20, 2)
+input_x = torch.randn(5, 3, 10)
+h0 = torch.randn(2, 3, 20)
+output, hn = rnn(input_x, h0)
+```
+
+#### Task 04
+
+**Description:**
+
+Define the class `GruCell` in `dl_lib/recurrent/cells.py`. It should be a `HiddenStateCell` whose class attribute `n_gates` is overridden to `3`, which gives the gate-stacked weight shapes.
+
+Create a script that trains one Elman and one GRU classifier on the full `128`-step windows, validating every `25` steps. It prints the number of steps per window and optimizer steps, then, for each cell, the validation loss at the last validation step and the validation macro F1. It shows a figure of the validation loss of both cells at the validation steps.
+
+**Acceptance criteria:**
+
+- A GRU cell is defined.
+- GRU and Elman are compared.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_recurrent/test_cells.py`, class `TestGruCellForward`. The shared classes `TestRecurrentCellInit`, `TestRecurrentCellCollectParameters`, `TestRecurrentCellTo` and `TestRecurrentCellCall` also run on the GRU cell.
+
+**Example output:**
+
+```bash
+python run.py -w 12 -t 4
+```
+
+```text
+128 steps per window, 300 AdamW steps, seed 0
+elman: final validation loss 0.914, validation macro F1 60.7%
+gru: final validation loss 0.668, validation macro F1 83.6%
+```
+
+![w12_task04_gru_training.png](assets/w12_task04_gru_training.png "w12_task04_gru_training.png")
+
+Depending on the lengths of input and output sequences, we distinguish four different architecture types:
+
+- `sequence-to-sequence` (`seq2seq`);
+- `sequence-to-vector`;
+- `vector-to-sequence`;
+- `encoder-decoder`.
+
+The sequence-to-sequence architecture passes a sequence as input, use entire output sequence:
+
+![w12_seq2seq.png](assets/w12_seq2seq.png "w12_seq2seq.png")
+
+The sequence-to-vector architecture passes sequence as input, use only the last output.
+
+![w12_seq2vec.png](assets/w12_seq2vec.png "w12_seq2vec.png")
+
+In PyTorch:
+
+```python
+class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.rnn = nn.RNN(
+            input_size=1,  # Number of features in the input at each time step
+            hidden_size=32,  # Size of the hidden state (memory vector)
+            num_layers=2,  # Two stacked RNN layers
+            batch_first=True,  # When `True` the input and output tensors are provided as (batch, seq, feature) instead of (seq, batch, feature)
+        )
+        self.fc = nn.Linear(32, 1)
+
+    def forward(self, x):
+        # Initialize the hidden state with zeros
+        # Shape: (num_layers, batch_size, hidden_size)
+        h0 = torch.zeros(2, x.size(0), 32, device=x.device)
+        # x shape: (batch_size, sequence_length, input_size)
+        out, h_n = self.rnn(x, h0)
+        # out shape: (batch_size, sequence_length, hidden_size)
+        # h_n shape: (num_layers, batch_size, hidden_size)
+        # Use the hidden state from the last time step (NOTE: for a standard (non-bidirectional) RNN: out[:, -1, :] === h_n[-1, :, :])
+        out = self.fc(out[:, -1, :])  # (batch_size, hidden_size)
+        return out
+```
+
+In the vector-to-sequence architecture we pass single input, use the entire output sequence.
+
+![w12_vec2seq.png](assets/w12_vec2seq.png "w12_vec2seq.png")
+
+In the encoder-decoder architecture we pass entire input sequence, only then start using output sequence.
+
+![w12_enc_dec.png](assets/w12_enc_dec.png "w12_enc_dec.png")
+
+Whenever you face a task that requires handling sequential data, you need to be able to decide what type of recurrent architecture is the most suitable for the job. Classify each of the provided use cases to the most suitable recurrent neural network architecture.
+
+![w12_all_architectures.png](assets/w12_all_architectures.png "w12_all_architectures.png")
+
+<details>
+
+<summary>Based on a sequence of words, predict whether the sentiment is positive or negative.</summary>
+
+Sequence-to-vector.
+
+</details>
+
+<details>
+
+<summary>Translate text from Bulgarian to Greek.</summary>
+
+Encoder-decoder.
+
+</details>
+
+<details>
+
+<summary>Real-time speech recognition.</summary>
+
+Sequence-to-sequence.
+
+</details>
+
+<details>
+
+<summary>Non-real time speech recognition when the device first listens, and only then replies.</summary>
+
+Encoder-decoder.
+
+</details>
+
+<details>
+
+<summary>Image captioning: pass a representation of an image and get a caption for it.</summary>
+
+Vector-to-sequence.
+
+</details>
+
+<details>
+
+<summary>Based on the stock price in the last 30 days, predict the stock price today.</summary>
+
+Sequence-to-vector.
+
+</details>
+
+<details>
+
+<summary>Given a topic, generate text on this topic.</summary>
+
+Vector-to-sequence.
+
+</details>
+
+<details>
+
+<summary>Video classification on a frame level.</summary>
+
+Sequence-to-sequence.
+
+</details>
+
+#### Task 05
+
+**Description:**
+
+`dl_lib/recurrent/rnn.py` provides `RNN`, with the attributes `cells` and `hidden_size` (the hidden size of the top cell). Its methods are:
+
+- A constructor that takes a list of cells, bottom first.
+- `__call__` takes sequences of shape `(batch, steps, features)`. It runs the first cell over the input and every later cell over the hidden-state sequence of the layer below. It returns two things: the hidden vectors of the top layer, stacked into shape `(batch, steps, hidden)`, and a list with the final state of every layer, bottom first (an `(h, c)` pair for an LSTM layer, the hidden vector for the others).
+- `collect_parameters` lists every layer's weights, bottom first.
+- `to` moves every layer to a device and returns the same stack.
+
+In `dl_lib/recurrent/classifier.py`, `SequenceClassifier` builds on `RNN`: its constructor takes the first cell and an optional list of upper cells in the argument `upper_cells` (empty by default, which keeps the single-layer model). Its attributes `rnn` and `layers` hold the stack and its cells, and its head reads the last hidden vector of the top layer.
+
+Create a script that compares one and two GRU layers on the full `128`-step windows. It prints the validation macro F1 of the one-layer and the two-layer model, to one decimal.
+
+**Acceptance criteria:**
+
+- An RNN using GRU cells is trained.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_recurrent/test_rnn.py`, classes `TestRNNInit`, `TestRNNCall`, `TestRNNCollectParameters` and `TestRNNTo`; and `tests/test_dl_lib/test_recurrent/test_classifier.py`, classes `TestSequenceClassifierInit`, `TestSequenceClassifierCall`, `TestSequenceClassifierCollectParameters` and `TestSequenceClassifierTo` (the tests that build a stacked classifier).
+
+**Example output:**
+
+```bash
+python run.py -w 12 -t 5
+```
+
+```text
+128-step windows: validation macro F1
+  gru, 1 layer: 83.6
+  gru, 2 layers: 85.0
+```
+
+The second layer is 1.4 points higher (85.0 against 83.6). This is one run per setting, so a gap this small could be noise: read it as no clear difference under this budget.
+
+### The LSTM cell
+
+![w12_lstm_internals.png](assets/w12_lstm_internals.png "w12_lstm_internals.png")
+
+- Two hidden states:
+  - `h`: short-term state;
+  - `c`: long-term state.
+- Three inputs and outputs:
+  - current input `x`;
+  - previous short-term state;
+  - previous long-term state.
+- Three `gates`:
+  - **Forget gate:** what to remove from long-term memory.
+  - **Input gate:** what to save to long-term memory.
+  - **Output gate:** what to return at the current time step.
+
+The [documentation of PyTorch](https://docs.pytorch.org/docs/stable/generated/torch.nn.LSTMCell.html) has the formulas laid out as such:
+
+![w12_lstm_internals_torch.png](assets/w12_lstm_internals_torch.png "w12_lstm_internals_torch.png")
+
+One way of visualizing the above formulas would be this (note that below $c$ in $W_c$ is $g$ above):
+
+![w12_lstm_internals2.png](assets/w12_lstm_internals2.png "w12_lstm_internals2.png")
+
+Example:
+
+```python
+rnn = nn.LSTM(10, 20, 2)
+input_x = torch.randn(5, 3, 10)
+h0 = torch.randn(2, 3, 20)
+c0 = torch.randn(2, 3, 20)
+output, (hn, cn) = rnn(input_x, (h0, c0))
+```
+
+#### Task 06
+
+**Description:**
+
+`dl_lib/recurrent/cells.py` provides `LstmCell`, a `RecurrentCell` whose state is the pair `(h, c)`, both of shape `(batch, hidden_size)`, starting at zeros. Its class attribute `n_gates` is `4`: four gate blocks stacked as input, forget, candidate, output. Its constructor adds an optional `forget_bias` (`0.0` by default) that is written to the forget-gate slice of `bias_ih`, the entries from `hidden_size` to twice `hidden_size`.
+
+Its methods are:
+
+- `create_initial_state` returns the zero `(h, c)` pair for the batch of a step, where `h` and `c` are separate tensors.
+- `extract_hidden` returns `h`, the first element of the state.
+- `_split_gates`, a private method that takes the stacked pre-activation of shape `(batch, 4 * hidden_size)` and returns the four blocks in the order input, forget, candidate, output.
+- `forward` takes one step and an optional `(h, c)` pair. The forget gate scales the old cell state, the input gate scales a `tanh` candidate that is added to it, and the output gate scales the `tanh` of the new cell state to give the new `h`. It returns the new pair.
+
+Create a script that compares one and two LSTM layers through `RNN` (hidden size `32`, AdamW at learning rate `0.01`, `300` steps, batch size `64`, `LSTM_FORGET_BIAS` of `1.0`) on the full `128`-step windows. It prints the validation macro F1 of the one-layer and the two-layer model, to one decimal.
+
+**Acceptance criteria:**
+
+- An RNN using LSTM cells is trained.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_recurrent/test_cells.py`, classes `TestLstmCellInit`, `TestLstmCellCreateInitialState`, `TestLstmCellExtractHidden`, `TestLstmCellForward` and `TestLstmCellSplitGates`. The shared classes `TestRecurrentCellInit`, `TestRecurrentCellCollectParameters`, `TestRecurrentCellTo` and `TestRecurrentCellCall` also run on the LSTM cell. For the stacked LSTM see `tests/test_dl_lib/test_recurrent/test_rnn.py`, class `TestRNNCall` (the tests that stack LSTM layers).
+
+**Example output:**
+
+```bash
+python run.py -w 12 -t 6
+```
+
+```text
+128-step windows: validation macro F1 (%)
+  lstm, 1 layer: 86.0
+  lstm, 2 layers: 79.4
+```
+
+The two-layer model is 6.6 points lower. This is one run of a single setting (300 steps), so the deeper LSTM may simply need more steps to train. The second layer seems to hurt the LSTM here, unlike the GRU, where the gap was small.
+
+<details>
+<summary>Should I use RNN, LSTM, or GRU?</summary>
+
+- Experiment, experiment, experiment.
+- General trends:
+  - RNN is not used a lot.
+  - GRU is simpler than LSTM. It has less computation and is therefore faster.
+  - Relative performance varies per use-case. Use the simplest model that achieves the metrics you want.
+  - Stack 2 or 3 layers on top of each other. This usually works well.
+
+</details>
+
+Which of the following statements about the different types of recurrent neural networks are correct? (multiple selection)
+
+A. Plain RNN cells are able to keep a memory track of long input sequences.
+B. LSTM cells keep two hidden states: one for short-term memory and one for long-term memory.
+C. In both LSTM and GRU cells, the hidden state is not only passed as input to the next time step, but also returned (either as a copy or through an activation function) at the current time step.
+D. LSTM cells always provide better results than GRU cells because they can handle more complexity with three rather than two gates.
+
+<details>
+
+<summary>Reveal answer</summary>
+
+Answer: B, C.
+
+</details>
+
+### Task 07
+
+**Description:**
+
+Create a better performing recurrent neural network than the ones showed in class.
+
+**Acceptance criteria:**
+
+- A model report file is created.

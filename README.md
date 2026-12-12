@@ -28,7 +28,7 @@
 9. :white_check_mark: 18.11, Wednesday, 7:15 pm, 107
 10. :white_check_mark: 02.12, Wednesday, 7:15 pm, **online in Moodle**
 11. :white_check_mark: 09.12, Wednesday, 7:15 pm, **online in Moodle**
-12. **12.12, Saturday, 10:15 am, *online in Moodle***
+12. :white_check_mark: **12.12, Saturday, 10:15 am, *online in Moodle***
 13. 16.12, Wednesday, 7:15 pm, **online in Moodle**
 14. 13.01, Wednesday, 7:15 pm, 107
 15. 20.01, Wednesday, 7:15 pm, 107
@@ -49,13 +49,11 @@ Grading:
   - Two of the most important deliverables are:
     - Behavior-driven development.
     - Presence of a model report file.
-
-~~[ ] Midterm:~~
-~~Date: 16.12.~~
-~~Room: ???~~
-~~Time: 6 pm, 1 hour.~~
-~~Content: theoretical questions and one-two tasks.~~
-
+- [ ] Midterm:
+  - Date: 16.12.
+  - Room: ???.
+  - Time: 6 pm, ~1 hour.
+  - Content: theoretical questions and one-two tasks.
 - [ ] Final (writing):
   - writing a topic.
   - at most two tasks (meaning no tasks is possible).
