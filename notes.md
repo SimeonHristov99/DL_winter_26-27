@@ -11647,7 +11647,7 @@ conv5_1                             1.278e-07
 
 **Description:**
 
-Define `build_style_grams` in `dl_lib.style_transfer.loss`. It takes a dict of activations by layer name and the layers to use, and returns the Gram matrix of each named layer.
+Define `build_style_grams` in `dl_lib.style_transfer.loss`. It takes a dict of activations by layer name and the layers to use, and returns the Gram matrix of each named layer, detached from the graph.
 
 Create a script that synthesizes a texture from noise. It optimizes a uniform random noise image against the style loss alone. Use a `128x128` noise start drawn after seeding with `0`. Show a figure with the noise start, the painting and the result, and a second figure with the loss curve.
 
