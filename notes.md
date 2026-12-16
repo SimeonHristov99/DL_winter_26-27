@@ -12626,3 +12626,991 @@ Create a better performing recurrent neural network than the ones showed in clas
 **Acceptance criteria:**
 
 - A model report file is created.
+
+## Week 13 - Word2Vec and Attention in Sequence-to-Sequence Models
+
+### Word embeddings
+
+One way to give a word a meaning is to label it.
+
+```text
+this -> 1
+car -> 2
+is -> 3
+red -> 4
+```
+
+<details>
+<summary>What problem would arise if we try to teach a model to work with such word representations?</summary>
+
+An id says only which word it is. Ids `1723` and `1724` are as unrelated as ids `1723` and `9`.
+
+A model that starts from ids has to learn from labels alone that `"great"` and `"excellent"` behave alike.
+
+</details>
+
+Another way is to one-hot encode it.
+
+<details>
+<summary>How does one-hot encoding work?</summary>
+
+![w13_onehot.png](assets/w13_onehot.png "w13_onehot.png")
+
+</details>
+
+<details>
+<summary>What is the problem if we try to work with one-hot encoded vectors only?</summary>
+
+In a one-hot representation, any two different tokens have a dot product of 0, so they're **orthogonal** (and equally far apart).
+
+The representation itself doesn't express that, `"cat"` is more similar to `"dog"` than to `"wrench"`.
+
+Also, what if we had a very big corpus of text with many unique words - how many zeros would we have to keep?
+
+</details>
+
+<details>
+<summary>How do we refer to the number of unique words in our training data?</summary>
+
+A vocabulary.
+
+</details>
+
+<details>
+<summary>How can we solve this?</summary>
+
+Embeddings provide dense vectors whose geometry can reflect learned similarities.
+
+An embedding is a short list of numbers (eg. `100`) that the model can move, so words that appear in similar contexts can end up close together.
+
+</details>
+
+Three influential papers introduce the concept of word embeddings to the deep learning world:
+
+1. [Efficient Estimation of Word Representations in Vector Space](https://arxiv.org/abs/1301.3781)
+2. [Linguistic Regularities in Continuous Space Word Representations](https://aclanthology.org/N13-1090.pdf)
+3. [Distributed Representations of Words and Phrases and their Compositionality](https://arxiv.org/abs/1310.4546)
+
+<details>
+<summary>What is a word?</summary>
+
+A sequence of letters with at most 1 inner apostrophe.
+
+</details>
+
+<details>
+<summary>How many words is <code>"don't"?</code></summary>
+
+1
+
+</details>
+
+<details>
+<summary>How would we treat digits and punctuation?</summary>
+
+We drop them.
+
+</details>
+
+<details>
+<summary>How would we handle words that are in our test data / validation data but are not in the training data?</summary>
+
+We have a special token for them - `"unk"`. It is implicitly part of our vocabulary, too.
+
+> [!NOTE]
+> Even though it is part of the vocabulary, once we move on to training the model and generating training examples for it, we'll drop such tokens.
+
+</details>
+
+We will work with the [`WikiText-2 training split`](https://huggingface.co/datasets/mindchain/wikitext2). It is part of our directory `DATA`: `DATA/wikitext_2_raw_v1/wikitext_2_raw_v1_train.csv`.
+
+<details>
+<summary>What would our goal be?</summary>
+
+Take all words from this corpus and learn representations for them such that similar words are represented via similar vectors.
+
+We would like to create a "similarity search engine":
+
+1. We pass in `january`.
+2. The model outputs words that are closest to it (and the closeness between them and our word): united (0.62), february (0.54), april (0.52), manager (0.50)
+
+</details>
+
+<details>
+<summary>How can we measure closeness of two words?</summary>
+
+We'll use the cosine similarity between their vectors:
+
+![w13_cosine.png](assets/w13_cosine.png "w13_cosine.png")
+
+The numbers you saw above were exactly that.
+
+</details>
+
+Open the first paper.
+
+<details>
+<summary>Which section describes the two models the authors build to solve this problem - how are they called?</summary>
+
+Section 3, skip-gram and continuous bag of words.
+
+</details>
+
+<details>
+<summary>Which figure shows them side-by-side?</summary>
+
+![w13_w2vmodels.png](assets/w13_w2vmodels.png "w13_w2vmodels.png")
+
+</details>
+
+<details>
+<summary>What does the Skip-Gram model do?</summary>
+
+It takes a word and learns to predict the words around it.
+
+</details>
+
+<details>
+<summary>What does the CBOW model do?</summary>
+
+It takes the words around a position and learns to predict the one in the middle.
+
+</details>
+
+<details>
+<summary>Are Skip-Gram and CBOW two different ways to train, or two different models?</summary>
+
+Two different models. They differ in what predicts what.
+
+> [!WARNING]
+> There is no single word2vec model! We have two different model classes that can learn word representations.
+
+</details>
+
+#### The skip-gram model
+
+<details>
+<summary>Ok - now open the third paper - which figure describes the skip-gram model?</summary>
+
+![w13_w2vmodels2.png](assets/w13_w2vmodels2.png "w13_w2vmodels2.png")
+
+</details>
+
+<details>
+<summary>How does the skip-gram model in the third paper differ from the one presented in the first paper?</summary>
+
+The model in the third paper is an extension of the original Skip-gram model.
+
+This extension is faster and more accurate:
+
+![w13_w2vmodels3.png](assets/w13_w2vmodels3.png "w13_w2vmodels3.png")
+
+</details>
+
+<details>
+<summary>What is one training example for Skip-Gram?</summary>
+
+A pair: a center word and ***one*** word near it.
+
+</details>
+
+<details>
+<summary>If we had a window of 5 how many words would we take on the left of a word?</summary>
+
+5
+
+</details>
+
+<details>
+<summary>What about on the right?</summary>
+
+5
+
+</details>
+
+<details>
+<summary>So where do we get the labels from?</summary>
+
+From the training data itself!
+
+</details>
+
+<details>
+<summary>How do we refer to such a training process?</summary>
+
+This is a self-supervised process! It creates its own training targets from raw text.
+
+</details>
+
+Let's say we had the sentence `the cat sat on the mat`.
+
+<details>
+<summary>How would the first three training samples look like for a window of 1?</summary>
+
+```text
+the -> cat
+cat -> the
+cat -> sat
+```
+
+</details>
+
+<details>
+<summary>So how many training examples in total would we get from the above text?</summary>
+
+10.
+
+</details>
+
+Hmm - but in this way of looking at it rare words become a problem.
+
+<details>
+<summary>What problem would they create?</summary>
+
+We won't see them often in the training samples, hence we won't learn to predict their context properly and vice versa (we won't learn to predict them).
+
+</details>
+
+<details>
+<summary>How can we deal with this?</summary>
+
+We'll just exclude them. We will set a minimum count of $5$ and we'll exclude every word that appears less than $5$ times.
+
+</details>
+
+<details>
+<summary>What does figure 2 show?</summary>
+
+Vectors have semantics! There appears to be a vector direction that characterizes the capital of a country.
+
+![w13_sg.png](assets/w13_sg.png "w13_sg.png")
+
+1. They created 100-dim Skip-gram vectors.
+2. They performed principal component analysis (PCA) on them and got the first two components only.
+3. In the first paper we can see the math for queen and king: `V("King") - V("Man") + V("Woman") = V("Queen")`:
+
+<details>
+<summary>In which section is this?</summary>
+
+Section 1.1:
+
+![w13_sg1.png](assets/w13_sg1.png "w13_sg1.png")
+
+</details>
+
+> [!NOTE]
+> There have been studies that show that this might not be related to calculations. For example, `V("Queen")` is the nearest neighbor to the resulting vector only if you exclude `V("King")`.
+> It may just be the case that the vectors for King and Queen are close to each other and these calculations have no effect.
+
+</details>
+
+<details>
+<summary>Which equation shows the objective of the model - can you explain it?</summary>
+
+Equation 1:
+
+![w13_sgformula1.png](assets/w13_sgformula1.png "w13_sgformula1.png")
+
+We want to predict the surrounding words with high probability: for the word $w_t$ we maximize the log probability of $w_{t+j}$ in a context window $c$.
+
+</details>
+
+<details>
+<summary>What does equation 2 show?</summary>
+
+The model in a mathematical form:
+
+![w13_sgformula.png](assets/w13_sgformula.png "w13_sgformula.png")
+
+</details>
+
+We can see we have $v_{w_{I}}$
+
+<details>
+<summary>What is this?</summary>
+
+This is the input embedding for the center word.
+
+</details>
+
+<details>
+<summary>What relation does this have with our goal?</summary>
+
+This is what we learn!
+
+</details>
+
+<details>
+<summary>In the context of a CNN what part of the CNN does this matrix represent?</summary>
+
+This is the feature engineering part.
+
+</details>
+
+We also see $v^\prime_{w_{O}}$.
+
+<details>
+<summary>What is this?</summary>
+
+These are the parameters of the second linear layer. Essentially, this is feature interpretation part - a single linear layer followed by a softmax.
+
+</details>
+
+Let's name the first layer $E$ and the second layer $U$.
+
+<details>
+<summary>What is the shape of E?</summary>
+
+A single word's embedding is a vector with shape \((1,\text{embed\_dim})\) when written as a row. The full input embedding table \(E\) contains one such vector per vocabulary word, so its shape is \((V,\text{embed\_dim})\), where \(V\) is the vocabulary size.
+
+The label therefore is "plucking out" a row from $E$.
+
+</details>
+
+<details>
+<summary>What is the shape of U?</summary>
+
+`(embed_dim, num_classes/V)`
+
+</details>
+
+<details>
+<summary>What is the main problem with using the model from the second equation as is?</summary>
+
+We classify into millions of classes:
+
+![w13_sgformula3.png](assets/w13_sgformula3.png "w13_sgformula3.png")
+
+</details>
+
+<details>
+<summary>What are the two approaches the authors use to solve this?</summary>
+
+1. Hierarchical softmax.
+2. Negative sampling.
+
+</details>
+
+<details>
+<summary>How does the first one work?</summary>
+
+Instead of having all of the predictions, we arrange them in a tree and do binary classifications. After 10 layers we'd have the final prediction.
+
+![w13_hsm.png](assets/w13_hsm.png "w13_hsm.png")
+
+The flat output layer is therefore replaced by a binary tree. Each vocabulary word is a leaf; each internal node has a learned output vector.
+
+For an input word:
+
+1. Look up its input embedding \(v_{w_I}\).
+2. Follow the tree path from the root to the target word.
+   1. At each internal node, take a dot product between \(v_{w_I}\) and that node's output vector \(v'_n\), then apply a sigmoid to score the choice of left or right child.
+   2. Multiply the probabilities along the path to get the target word's probability.
+
+</details>
+
+<details>
+<summary>What is the main problem of doing it this way?</summary>
+
+We impose a prior on the classes since they become heavily dependent.
+
+The predictions of two classes in a subtree are going to be correlated.
+
+</details>
+
+The alternative used by the authors is a simplified version of the Noise Contrastive Estimation - negative sampling.
+
+<details>
+<summary>How do the authors frame the idea of NCE?</summary>
+
+![w13_nce.png](assets/w13_nce.png "w13_nce.png")
+
+</details>
+
+<details>
+<summary>Can you explain what the first addend means in equation 4?</summary>
+
+We want to increase the inner product between the input word and the output word.
+
+</details>
+
+<details>
+<summary>What does the second addend mean?</summary>
+
+1. We sample $k$ words from the corpus.
+2. We want to decrease the inner product between them and the input word representation.
+
+We want the dot product \(s = v'_{w_i}{}^\top v_{w_I}\) to be low. Then \(-s\) is high, so \(\sigma(-s)\) approaches `1`.
+
+The full negative-sample term is \(\log \sigma(-s)\), which approaches `0` as \(\sigma(-s)\) approaches `1`. So we maximize that log term (or minimize its negative). For a positive pair, we instead want \(\sigma(s)\) close to `1`.
+
+</details>
+
+Let's say we had the phrase "negative sampling" and "negative" is the input word. We want its actual context words - such as "sampling" - to score higher than randomly sampled words that are not in the context window.
+
+> [!NOTE]
+> In order for this to work, we have to assume that the words in the random sample are not in the window! Thus, often we'll have some noise as we might end up sampling a word that is in the context window of another occurrence of the input word. What if we sampled "sign" in the above example?
+
+Now, the question would be `Ok, how do we sample?`. We have two major options here: uniform sampling and unigram sampling.
+
+<details>
+<summary>How does uniform sampling work?</summary>
+
+Every word gets sampled as equally as all others.
+
+</details>
+
+<details>
+<summary>How does unigram sampling work?</summary>
+
+Sampling based on counts: if a word appears 10 times as often as another, it is about 10 times as likely to be sampled.
+
+</details>
+
+<details>
+<summary>What is the problem if we go with uniform sampling?</summary>
+
+Sampling rare words too often and common words too rarely.
+
+Essentially, the negative examples may not reflect the distribution of words the model encounters.
+
+</details>
+
+<details>
+<summary>What is the problem if we go with unigram sampling?</summary>
+
+We don't sample rare words.
+
+</details>
+
+<details>
+<summary>What do the authors go with?</summary>
+
+In their experiments they went with something in-between:
+
+![w13_sampling.png](assets/w13_sampling.png "w13_sampling.png")
+
+</details>
+
+<details>
+<summary>What do they discuss in section 2.3?</summary>
+
+Even though this distribution performs well, it still can result in sampling frequent words more often:
+
+![w13_unigram.png](assets/w13_unigram.png "w13_unigram.png")
+![w13_unigram2.png](assets/w13_unigram2.png "w13_unigram2.png")
+
+To counteract this they remove words from the training set from being sampled with a probability: $t$ is a temperature parameter, $f$ is the frequency of appearing.
+
+As the word appears more the square root goes down and the whole side goes up, i.e. it is discarded with a higher probability if it appears more often.
+
+</details>
+
+<details>
+<summary>How do we refer to frequent words that have little meaning?</summary>
+
+Stopwords!
+
+</details>
+
+##### Task 01
+
+**Description:**
+
+Define in `dl_lib.word_vectors.vocabulary`:
+
+- `tokenize`: turns a raw text into a list of lowercase words.
+- `Vocabulary`: built from a stream of tokens and a minimum count (`5` by default), which it keeps as `min_count`. It provides:
+  - ids: id `0` is the padding token `<pad>` and id `1` is the unknown token `<unk>`. The kept words follow in order of falling count, and ties keep the order of first appearance.
+  - dropped words: every word below the minimum count counts toward the unknown token. A literal `<unk>` in the stream counts toward it too and never gets an id of its own.
+  - attributes: `words` lists the word of every id, `word_to_id` maps each word to its id, and `counts` lists the count of every id (zero for the padding token).
+  - `__len__`: returns the number of ids, the two special tokens included.
+  - `encode`: maps words to ids. An unknown word maps to the unknown id, or is dropped when asked.
+  - `decode`: maps ids back to words.
+
+Define in `dl_lib.word_vectors.skipgram_data` a function `make_skipgram_pairs`. It takes the word ids of the corpus in reading order and a window. It returns every `(center, context)` pair with the context at most `window` positions from the center, as an integer tensor with one row per pair: the center in the first column and the context in the second.
+
+- The window is fixed: there is no random shrinking and no subsampling of frequent words.
+- Pairs do not wrap around the two ends of the text.
+
+Define in `dl_lib.word_vectors.functional`:
+
+- `make_negative_distribution`: turns the word counts into drawing probabilities, proportional to each count raised to a power (`0.75` by default). The ids to exclude are a parameter too, and they default to the padding and unknown ids. An excluded id gets probability zero.
+- `sample_negatives`: takes the probabilities, a batch size, a number of negatives and a seeded generator. It draws that many negative ids for every example in the batch, with replacement. The result is an integer tensor of shape `(batch, negatives)`.
+
+Create a script that first checks the preparation on the six-word text `the cat sat on the mat` with a window of 1 and a minimum count of 1. It prints the ids, the number of pairs, the contexts of `cat` and `mat`.
+
+It then reads the WikiText-2 training split and prints the number of tokens and distinct words, the vocabulary size, the share of tokens mapped to `<unk>` and the share of the text of the most frequent word next to its probability as a negative.
+
+Plot paired bars of the share of the text and the probability as a negative for the `20` most frequent words.
+
+**Acceptance criteria:**
+
+- Tokenization is implemented.
+- Skip-gram samples/pairs can be generated.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_word_vectors/test_vocabulary.py`, `tests/test_dl_lib/test_word_vectors/test_skipgram_data.py`, and `tests/test_dl_lib/test_word_vectors/test_functional.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 13 -t 1
+```
+
+```text
+sample text: the cat sat on the mat
+ids: [2, 3, 4, 5, 2, 6], window: 1, pairs: 10
+  cat -> sat, the
+  mat -> the
+
+tokens: 1,694,385, distinct words: 61,887
+vocabulary: 19,965 ids
+share of tokens mapped to <unk>: 4.14%
+
+'the': 8.05% of the text, 1.97% of the negatives
+```
+
+![w13_task01_negative_sampling.png](assets/w13_task01_negative_sampling.png "w13_task01_negative_sampling.png")
+
+The word "the" makes up 8.05% of the text, but it is drawn as a negative only 1.97% of the time, so rare words are drawn more often than their count alone would allow.
+
+Let's say we use 5 negative samples.
+
+<details>
+<summary>What loss value should an untrained model give?</summary>
+
+Firstly, we need to minimize the objective:
+
+\[
+L = -\log \sigma\!\left(v'_{w_O}{}^\top v_{w_I}\right)
+- \sum_{i=1}^{k}
+\mathbb{E}_{w_i\sim P_n(w)}
+\left[
+\log \sigma\!\left(-v'_{w_i}{}^\top v_{w_I}\right)
+\right].
+\]
+
+At initialization, all the dot products are approximately zero.
+
+For the positive pair, let \(s = v'_{w_O}{}^\top v_{w_I} \approx 0\). Its loss is:
+
+\[
+-\log \sigma(s)
+\approx -\log \sigma(0)
+= -\log\left(\tfrac12\right)
+= \ln 2.
+\]
+
+For each negative sample \(i\), let \(s_i = v'_{w_i}{}^\top v_{w_I} \approx 0\). Its loss is:
+
+\[
+-\log \sigma(-s_i)
+\approx -\log \sigma(0)
+= -\log\left(\tfrac12\right)
+= \ln 2.
+\]
+
+There are five negative samples, so they contribute \(5\ln 2\). Adding the positive pair's contribution gives:
+
+\[
+L \approx \ln 2 + 5\ln 2
+= (1+5)\ln 2
+\approx 4.159.
+\]
+
+A first loss far this means something is wrong with the initialization of the parameters.
+
+</details>
+
+##### Task 02
+
+**Description:**
+
+Define in `dl_lib.word_vectors.functional`:
+
+- `negative_sampling_loss`: takes the input vectors of shape `(batch, size)`, the output vectors of the true targets of the same shape, and the output vectors of the negatives of shape `(batch, negatives, size)`. For every example, the loss is minus the log-sigmoid of the dot product with the target, minus the log-sigmoid of the negated dot product with each negative, summed over the negatives. The result is the mean over the batch.
+- `most_similar`: finds the words whose vectors point closest to the direction of a query word. It takes the table of vectors, the id of the query word and `k`, and returns `k` pairs of `(id, cosine similarity)`, most similar first.
+  - The query word and the excluded ids are never returned. The excluded ids are a parameter and default to the padding and unknown ids.
+  - When fewer than `k` words qualify, it returns fewer than `k` pairs.
+  - It does not change the table.
+
+Define in `dl_lib.word_vectors.skipgram` the class `SkipGram`. It takes a vocabulary size, an embedding size (`100` by default) and a seed. It provides:
+
+- two tables, `center_embeddings` and `context_embeddings`. The center table starts uniform within plus and minus one half over the embedding size, and the context table starts at zero.
+- `forward`: takes center ids, context ids and negative ids, and returns a dictionary with the loss under `loss`.
+- `get_embeddings`: returns a detached CPU copy of the center table.
+
+Define in `dl_lib.word_vectors.training` a function `train_word_vectors`: takes a model, an optimizer, the examples (a pair of input ids and target ids), the negative probabilities, a number of steps, a batch size, a number of negatives (`5` by default), a seed and a device. It trains on random mini-batches, drawn with replacement, with fresh negatives at every step, and returns the loss after each step. It works for any model that is called on inputs, targets and negatives and returns a `loss`.
+
+Create a script that trains Skip-Gram once on the pairs of the WikiText-2 text, built with a window of 5 after the unknown words are removed from the text, for 20000 steps with a batch size of 1024, an AdamW learning rate of 0.01, 5 negatives and seed 0. It prints the settings, the expected starting loss, the mean loss over the first 200 steps and the mean loss over the last 200 steps, plots the loss curve, prints the five nearest neighbors, with their cosine similarity, of `king`, `january` and `music`.
+
+**Acceptance criteria:**
+
+- A skip-gram model is trained.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_word_vectors/test_functional.py`, classes `TestNegativeSamplingLoss` and `TestMostSimilar`, `tests/test_dl_lib/test_word_vectors/test_skipgram.py`, classes `TestInit`, `TestForward` and `TestGetEmbeddings`, and `tests/test_dl_lib/test_word_vectors/test_training.py`, class `TestTrainWordVectors`.
+
+**Example output:**
+
+```bash
+python run.py -w 13 -t 2
+```
+
+![w13_task02_skipgram_loss.png](assets/w13_task02_skipgram_loss.png "w13_task02_skipgram_loss.png")
+
+```text
+steps: 20,000, batch size: 1024, learning rate: 0.01
+expected starting loss (1 + 5) * ln 2: 4.159
+mean loss, first 200 steps: 2.954
+mean loss, last 200 steps: 2.535
+
+king -> lawful (0.55), zabibe (0.55), anselm (0.54), earl (0.53), james (0.51)
+january -> united (0.62), february (0.54), april (0.52), manager (0.50), longyearbyen (0.49)
+music -> video (0.59), orchestra (0.57), concerts (0.56), soul (0.55), soundtrack (0.55)
+```
+
+The curve flattens near 2.5 and does not reach zero, because the negatives are random and no vector can tell every true pair from every random word.
+
+On 1.7 million words, the vectors capture some of the meaning and some of the accidents of the text.
+
+#### Continuous bag of words
+
+Read the first paper.
+
+<details>
+<summary>Explain how CBOW works for a window size of 5?</summary>
+
+1. Takes the 10 words around a position.
+2. Averages their vectors into one vector.
+3. Predicts the word in the middle from that average.
+
+![w13_cbow_exp.png](assets/w13_cbow_exp.png "w13_cbow_exp.png")
+
+</details>
+
+<details>
+<summary>Why is it called "bag"?</summary>
+
+The order of the context words is lost. The loss, the sampler and the optimizer stay the same.
+
+</details>
+
+##### Task 03
+
+**Description:**
+
+Define in `dl_lib.word_vectors.skipgram_data` a function `make_cbow_examples`: takes the word ids of the corpus and a window, and returns the contexts and the centers. Only a center with `window` words on each side gets an example, so every context holds `2 * window` ids in reading order.
+
+Define in `dl_lib.word_vectors.cbow` the class `Cbow`. It takes a vocabulary size, an embedding size (`100` by default) and a seed, and mirrors `SkipGram`. It provides:
+
+- two tables, `context_embeddings` and `center_embeddings`. The context table starts uniform within plus and minus one half over the embedding size, and the center table starts at zero.
+- `forward`: takes context ids, center ids and negative ids, and returns a dictionary with the loss under `loss`. It averages the context vectors, scores the average against the true center and the negatives, and computes the same negative sampling loss as `SkipGram`.
+- `get_embeddings`: returns a detached CPU copy of the context table, which holds the word vectors that CBOW learns.
+
+`train_word_vectors` trains `Cbow` as it trains `SkipGram`, with the contexts as inputs and the centers as targets.
+
+Create a script that trains CBOW with the same settings as Skip-Gram, including the removal of the unknown words before the windows are built (20000 steps, a batch size of 1024, an Adam learning rate of 0.01, 5 negatives, a window of 5 and seed 0). It prints the CBOW loss over the last 200 steps and the nearest neighbors of `king`, `january` and `music`, from the reference Skip-Gram vectors and from CBOW. The reference vectors are the ones shipped in `DATA/word_vectors/skipgram.pt`, not the ones your own Skip-Gram training saved, so this task runs on its own.
+
+**Acceptance criteria:**
+
+- A CBOW model is trained and compared to Skip-Gram.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_word_vectors/test_skipgram_data.py`, `tests/test_dl_lib/test_word_vectors/test_cbow.py`, `tests/test_dl_lib/test_word_vectors/test_training.py`, and `tests/test_dl_lib/test_word_vectors/test_reference.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 13 -t 3
+```
+
+```text
+CBOW mean loss, last 200 steps: 1.055
+skip-gram  king -> lawful (0.55), zabibe (0.55), anselm (0.54), earl (0.53), james (0.51)
+cbow       king -> queen (0.55), throne (0.48), duchess (0.45), rossini (0.44), emperor (0.43)
+skip-gram  january -> united (0.62), february (0.54), april (0.52), manager (0.50), longyearbyen (0.49)
+cbow       january -> november (0.75), august (0.73), july (0.73), october (0.73), june (0.73)
+skip-gram  music -> video (0.59), orchestra (0.57), concerts (0.56), soul (0.55), soundtrack (0.55)
+cbow       music -> masterpieces (0.44), itunes (0.43), songs (0.43), animation (0.42), bet (0.41)
+```
+
+### Attention
+
+Attention in RNNs was introduced in this paper: <https://arxiv.org/abs/1409.0473>.
+
+To show it's added value we are going to reverse a digit string: `torch.tensor([4, 9, 8, 9, 7, 5, 8, 8, 12, 6]) -> torch.tensor([6, 12, 8, 8, 5, 7, 9, 8, 9, 4, 2])`.
+
+<details>
+<summary>How did the sequence-to-sequence model work?</summary>
+
+These models convert an input sequence to an output sequence (lengths can vary).
+
+![w13_seq2seqoverview.png](assets/w13_seq2seqoverview.png "w13_seq2seqoverview.png")
+
+</details>
+
+<details>
+<summary>Which was the classic application of such models?</summary>
+
+Machine translation.
+
+</details>
+
+<details>
+<summary>How does the encoder work?</summary>
+
+- the input to the encoder RNN is a sequence of vectors:
+  - each vector is an embedding of a word in the source language
+  - $h_2$ is a summary of all inputs seen so far - $x_1$ and $x_2$
+
+</details>
+
+<details>
+<summary>What does the encoder output?</summary>
+
+The final hidden state - $h_m$. It is the representation / best features / condensed representation obtained from the full input sequence.
+
+Ideally it should capture all of the information in the sentence.
+
+</details>
+
+<details>
+<summary>How does the decoder work?</summary>
+
+- The decoder's initial state / memory $s_0$ is the final state of the encoder ($s_0 = h_m$).
+- It acts as a text generator.
+- At each step it generates one word and the generated word becomes the next input.
+
+</details>
+
+<details>
+<summary>What is the main problem of such a design?</summary>
+
+The decoder does not directly see the work of the encoder.
+
+Essentially, The final state of the encoder is incapable of compressing long inputs.
+
+</details>
+
+With attention the decoder knows where to focus. Let's see it in the paper.
+
+<details>
+<summary>What does figure 1 show?</summary>
+
+It compares the decoder's current state $s_0$ with each of the $h$ vectors to perform weighted averaging.
+
+Each weight is between 0 and 1: $\alpha_i = \text{align}(h_i,s_o)$
+
+- Large weight means the hidden state and the current decoder state are highly related.
+- The encoder has a total of $m$ state vectors.
+  - each one gets a weight $a_i$. All weights add up to 1.
+
+</details>
+
+<details>
+<summary>Where does the paper show how weights are calculated?</summary>
+
+In the appendix 1.2.
+
+![w13_attention_viz3.png](assets/w13_attention_viz3.png "w13_attention_viz3.png")
+
+![w13_attention_viz.png](assets/w13_attention_viz.png "w13_attention_viz.png")
+
+1. We concatenate $h_i$ and $s_0$.
+2. We then move this vector with a matrix $W$.
+3. The resulting vector is activated using a hyperbolic tangent.
+4. We do a dot product between that activated vector and another vector $V$.
+5. The result is the weight scalar.
+
+- $V$ and $W$ are the trainable parameters.
+- They are randomly initialized and learned via gradient decent.
+- They are shared among the align functions. One V vector and W matrix per model!
+
+After computing the weights we normalize them via softmax to add to 1. Optimal weights is what we are aiming for.
+
+The weights are different for each hidden state we use, hence the context vectors are different for each hidden state of the decoder.
+
+</details>
+
+<details>
+<summary>What do we do after we have the weights?</summary>
+
+We compute the context vector: $c_0 = \alpha_1 h_1 + \dotsb + \alpha_m h_m$
+
+![w13_attention_viz4.png](assets/w13_attention_viz4.png "w13_attention_viz4.png")
+
+- We have one such context vector for every hidden state of the decoder.
+- So once we get $s_1$, we can see that:
+  - it is a function of $c_0$
+  - which is a function of all hidden states of the encoder.
+  - Therefore $s_1$ knows everything in the encoder.
+  - ![w13_attention_viz2.png](assets/w13_attention_viz2.png "w13_attention_viz2.png")
+
+</details>
+
+<details>
+<summary>What is the total number of <code>alpha</code>s we have computed?</summary>
+
+- To compute one vector $c_j$, we compute $m$ weights: $\alpha_1 \dotsb \alpha_m$.
+- If the decoder has $t$ steps, we compute a total of $mt$ weights.
+
+</details>
+
+<details>
+<summary>What would the time complexity be if did not have attention?</summary>
+
+It would be linear: $O(m + t)$.
+
+</details>
+
+#### Task 04
+
+**Description:**
+
+Define in `dl_lib.seq2seq.data`:
+
+- the ids `PAD_ID` (`0`), `BOS_ID` (`1`) and `EOS_ID` (`2`), then the digits `0` to `9` as ids `3` to `12`, so `VOCABULARY_SIZE` is `13`. `LENGTH_BANDS` are `(4, 8)`, `(9, 16)` and `(17, 24)`.
+- `make_digit_strings`: takes a count, a seed and a minimum and a maximum length (`4` and `24`). It returns that many distinct digit strings, with lengths between the bounds, in a way that depends only on the seed.
+- `make_reversal_split`: takes digit strings and a maximum length. It returns a `ReversalSplit` with padded `sources`, their true `lengths`, `decoder_inputs` (`<bos>` plus the reversed digits) and `targets` (the reversed digits plus `<eos>`). The decoder side is one step longer than the source side.
+- `make_reversal_splits`: takes the three sizes and a seed. It cuts one pool of strings into disjoint splits.
+- `format_tokens`: turns ids into readable text (`<bos>`, `<eos>` and digits).
+
+Define in `dl_lib.seq2seq.model` the class `EncoderDecoder`. It takes an embedding size (`32`), a hidden size (`128`), an `attention` flag (`False` by default) and a seed. It provides:
+
+- `source_embeddings` and `target_embeddings`: tables of vectors, with a zero row for the padding id.
+- `encoder`: a `torch.nn.GRU` (batch first) over the source embeddings.
+- `decoder`: a `torch.nn.GRUCell` that reads the previous token's embedding together with a context vector.
+- `output_layer`: a linear layer from the decoder state joined with the context to one score per token.
+- `encode`: returns all encoder states and the state after the last real digit of each string, not the one after the padding.
+- `forward`: takes padded sources, true lengths, decoder inputs and optional targets. The decoder starts from the final real encoder state, and with the flag off it receives that same state as its context at every step. It returns the logits and, when targets are given, the cross-entropy loss that ignores padding.
+- `generate`: takes sources and true lengths. It starts every string from `<bos>` and feeds the greedy prediction back. Each string stops at its first `<eos>`, which stays in the output, and the positions after it hold `<pad>`. A string that never writes `<eos>` runs for the maximum number of steps (`25` by default). It returns the tokens in a `(batch, steps)` tensor.
+- seed: a seed fixes every draw.
+
+Define in `dl_lib.seq2seq.scoring`:
+
+- `exact_match`: takes generated tokens and targets. A string is a hit only when its tokens up to and including the target's first `<eos>` equal the target. Whatever follows that `<eos>` is ignored.
+- `score_exact_match`: takes a model and a split, generates in chunks and returns one hit per string.
+- `exact_match_by_band`: takes the hits, the lengths and the bands. It returns the share of hits in each band (`nan` for an empty band).
+
+Define in `dl_lib.seq2seq.training` `train_encoder_decoder`: it takes a model, an optimizer, the training split, a number of steps, a batch size (`64`), a seed, an optional maximum gradient norm and an optional validation split with an interval. It trains on seeded shuffled batches with teacher forcing and returns the lists `loss` and `grad_norm` (one value per step) and `validation_step` and `validation_exact_match`.
+
+Create a script that prints the source, decoder input and target of a length-5 training string. It overfits a tiny batch of 32 training strings for 300 steps with the fixed context, and prints the first and last loss and the exact match on that batch. It then decodes three of those strings from `<bos>`. It does not train a full model.
+
+**Acceptance criteria:**
+
+- The decoder input is `<bos>` plus the reversed source, and the target is the reversed source plus `<eos>`.
+- No string is in two splits.
+- Tokens after a string's true length do not change its logits.
+- An early, a late or a missing `<eos>` makes a prediction wrong.
+- A tiny batch can be memorized: the loss falls and the exact match on that batch rises to 100%.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_seq2seq/test_data.py`, `tests/test_dl_lib/test_seq2seq/test_model.py`, `tests/test_dl_lib/test_seq2seq/test_scoring.py`, and `tests/test_dl_lib/test_seq2seq/test_training.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 13 -t 4
+```
+
+```text
+source        5 2 8 8 8
+decoder input <bos> 8 8 8 2 5
+target        8 8 8 2 5 <eos>
+
+batch (32 sequences, 300 steps): loss 2.568 -> 0.013, exact match 100.0%
+  source    (10) 1 6 5 6 4 2 5 5 9 3
+  expected        3 9 5 5 2 4 6 5 6 1 <eos>
+  generated       3 9 5 5 2 4 6 5 6 1 <eos>
+  source    (14) 4 2 3 2 6 8 2 2 8 2 0 4 9 2
+  expected        2 9 4 0 2 8 2 2 8 6 2 3 2 4 <eos>
+  generated       2 9 4 0 2 8 2 2 8 6 2 3 2 4 <eos>
+  source    (23) 9 2 2 9 4 4 7 2 5 8 6 6 7 1 5 2 1 7 4 3 0 7 6
+  expected        6 7 0 3 4 7 1 2 5 1 7 6 6 8 5 2 7 4 4 9 2 2 9 <eos>
+  generated       6 7 0 3 4 7 1 2 5 1 7 6 6 8 5 2 7 4 4 9 2 2 9 <eos>
+```
+
+<details>
+<summary>Why must the padding get a weight of exactly 0?</summary>
+
+A batch pads short strings. Padded positions hold no digit, so they must not take any of the weight, or the context would depend on how much padding a string happens to have. The scores of the padding are set to minus infinity before the softmax.
+
+</details>
+
+<details>
+<summary>What might the weights look like once the model has learned to reverse?</summary>
+
+An anti-diagonal is the natural answer. At the first output step the weight sits on the last source position, then on the one before, down to the first. Because the query is the previous hidden state, which has already read the digit just written, the peak can lag by one step.
+
+</details>
+
+#### Task 05
+
+**Description:**
+
+Define in `dl_lib.seq2seq.attention`:
+
+- `masked_softmax`: takes one score per source position and the true lengths. It returns weights that sum to 1 over the real positions of a string and are exactly 0 on the padding.
+- `AdditiveAttention`: takes the hidden size. It provides `query_layer` and `key_layer` (linear layers; the key layer has a bias) and `score_layer` (linear to one score). `forward` takes a query, the encoder states and the true lengths, and returns the context (the weighted sum of the real states) and the weights.
+
+`EncoderDecoder` with `attention=True` keeps the scorer as `scorer` (`None` otherwise). At every step the decoder's previous hidden state queries the encoder states, and the context from the scorer goes through the same decoder input as the fixed context does. `forward` and `generate` also return the attention weights. The scorer is built after every other layer, with its own seed, so a model with and without attention have the same shared weights.
+
+Create a script that trains the attention model for a short run (`1500` steps) with seed 0 and the training settings of the protocol above. It prints the final loss, the validation exact match overall and a decoded length-8 validation string. It prints the sums of the weights per output step and the most attended source position per output step, and saves the weights of that string as a heat map (source position by output step) to `assets/w13_task05_attention_map.png`.
+
+**Acceptance criteria:**
+
+- An RNN with attention is trained.
+
+**Test cases:**
+
+See `tests/test_dl_lib/test_seq2seq/test_attention.py`, and `tests/test_dl_lib/test_seq2seq/test_model.py`.
+
+**Example output:**
+
+```bash
+python run.py -w 13 -t 5
+```
+
+```text
+attention, short run: loss 0.007, validation exact match 94.8%
+  source    ( 8) 4 6 9 4 2 0 3 0
+  expected        0 3 0 2 4 9 6 4 <eos>
+  generated       0 3 0 2 4 9 6 4 <eos>
+weights sum per output step: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+most attended source position per output step: [7, 7, 6, 5, 4, 3, 2, 1, 0]
+```
+
+![w13_task05_attention_map.png](assets/w13_task05_attention_map.png "w13_task05_attention_map.png")
+
+#### Task 06
+
+**Description:**
+
+Create a script that trains the model without attention and the model with attention for the full `6000` steps, with the training settings of the protocol above on seed 0, from the same data. It prints the exact match on the validation strings per length band and overall for both models, with a difference row (attention minus fixed context, in percentage points), and plots grouped bars of the same numbers.
+
+**Acceptance criteria:**
+
+- The models with and without attention are trained under the same conditions and compared by length band.
+
+**Example output:**
+
+```bash
+python run.py -w 13 -t 6
+```
+
+```text
+validation exact match (%), seed 0
+                     4-8    9-16   17-24     all
+  fixed context     98.8    71.8     3.7    50.8
+  attention         99.2    99.7    98.8    99.2
+  difference        +0.4   +28.0   +95.0   +48.4
+```
+
+![w13_task06_exact_match_by_band.png](assets/w13_task06_exact_match_by_band.png "w13_task06_exact_match_by_band.png")
+
